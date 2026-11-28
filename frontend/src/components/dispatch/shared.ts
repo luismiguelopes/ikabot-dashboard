@@ -16,29 +16,6 @@ export interface MilitaryData {
   byCityName:  Record<string, CityMilitary>
 }
 
-export interface FarmTarget {
-  target_city_id:   string
-  target_city_name: string
-  target_player:    string
-  island_id?:       string
-  island_x?:        number
-  island_y?:        number
-  enabled:          boolean
-  interval_hours:   number
-  min_loot:         number
-  max_enemy_ships:  number
-  respy_every:      number
-  fleet_lead_min:   number
-  disperse_min:     number
-  is_fleet_target:  number
-  state:            string
-  next_run_at:      number
-  last_loot:        number
-  last_troop_journey: number
-  total_raids:      number
-  total_loot:       number
-}
-
 export function selectClass(extra = '') {
   return `w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 text-slate-700 ${extra}`
 }
