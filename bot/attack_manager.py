@@ -286,33 +286,53 @@ def _log_attack_attempt(item, ok, source=None):
         logger.warning("[attack] registo no attack_log falhou", exc_info=True)
 
 
-def _cap_to_available_ships(requested, session=None, reserve=0):
-    """transporter > available ships → server rejects with type=11. Cap it.
-    Prefers a LIVE count from the game at dispatch time — statusSummary.json can be
-    up to an empire cycle (~1h) stale, and ships busy at scheduling time may be back.
-    `reserve` (P11.10) trade ships are held back from the usable pool so a farm raid can't
-    take the ships an urgent wine delivery needs."""
-    requested = int(requested)
-    available = None
+def _available_trade_ships(session=None):
+    """Free trade ships: a LIVE count from the game when there is a session (statusSummary.json
+    can be up to an empire cycle (~1h) stale, and ships busy at scheduling time may be back),
+    else the last status summary. None when neither can be read."""
     if session is not None:
         try:
             from ikabot.helpers.naval import getAvailableShips
             available = int(getAvailableShips(session))
             time.sleep(random.randint(2, 5))
+            return available
         except Exception:
-            available = None
+            pass
+    try:
+        with open(os.path.join(LOGS_DIR, "statusSummary.json")) as _f:
+            return int(json.load(_f)["ships"]["available"])
+    except Exception:
+        return None
+
+
+def wave_ship_reserve(exclude_id=None):
+    """Trade ships promised to army waves whose blockade has already left (#32). Between the
+    blockade leaving and its troops leaving, no other farm raid may take those ships: if it did,
+    the troops would be deferred until dropped, and the warships would have sailed for nothing.
+    Wine logistics and manual attacks are not held back by this reserve."""
+    total = 0
+    for it in _attack_queue_items():
+        if (it.get("missionType") != "army" or it.get("waitsForFleet")
+                or not it.get("fleetSentAt") or it.get("id") == exclude_id):
+            continue
+        total += max(0, int(it.get("transporters", 0) or 0))
+    return total
+
+
+def _cap_to_available_ships(requested, session=None, reserve=0):
+    """transporter > available ships → server rejects with type=11. Cap it.
+    `reserve` trade ships are held back from the usable pool so a farm raid can't take the
+    ships an urgent wine delivery (P11.10) or a released blockade wave (#32) needs."""
+    requested = int(requested)
+    available = _available_trade_ships(session)
     if available is None:
-        try:
-            with open(os.path.join(LOGS_DIR, "statusSummary.json")) as _f:
-                available = int(json.load(_f).get("ships", {}).get("available", requested))
-        except Exception:
-            available = requested
+        available = requested
     usable = max(0, available - int(reserve)) if reserve else available
     capped = min(requested, usable)
     if capped < requested:
         if reserve:
             logger.info("[attack] transporters limitados a %d (pedidos %d, livres %d, "
-                        "reserva vinho %d)", capped, requested, available, int(reserve))
+                        "reservados %d)", capped, requested, available, int(reserve))
         else:
             logger.info("[attack] transporters limitados a %d (pedidos %d, livres %d)",
                         capped, requested, available)
@@ -340,7 +360,8 @@ def _send_army_plunder(session, origin_id, target_id, island_id, units, transpor
     capped = _cap_to_available_ships(transporters, session, reserve=wine_reserve)
     if int(transporters) > 0 and capped <= 0:
         if wine_reserve:
-            logger.info("[attack] pilhagem adiada — navios cedidos à reserva de vinho (P11.10)")
+            logger.info("[attack] pilhagem adiada — navios reservados (vinho ou vaga com "
+                        "bloqueio já a caminho)")
         else:
             logger.info("[attack] pilhagem adiada — 0 navios livres (a regressar)")
         return _DEFER
@@ -573,13 +594,10 @@ def _dispatch_attack(session, item):
                     item.get("targetCityName"), item.get("targetPlayerName"))
         # P11.10: farm raids (flagged respectWineReserve) yield trade ships to wine logistics
         # when a city is low on autonomy; manual UI attacks are unflagged and take priority.
+        # #32: they also leave alone the ships promised to other waves whose blockade has left.
         wine_reserve = 0
         if item.get("respectWineReserve"):
-            try:
-                from transport_manager import wine_ship_reserve
-                wine_reserve = wine_ship_reserve()
-            except Exception:
-                wine_reserve = 0
+            wine_reserve = _wine_reserve() + wave_ship_reserve(exclude_id=item.get("id"))
         return _send_army_plunder(session, origin_id, item["targetCityId"],
                                   item["islandId"], item.get("units", {}),
                                   item.get("transporters", 0), wine_reserve=wine_reserve,
@@ -589,6 +607,67 @@ def _dispatch_attack(session, item):
                 item.get("targetCityName"), item.get("targetPlayerName"))
     return _send_fleet_blockade(session, origin_id, item["targetCityId"],
                                 item["islandId"], item.get("units", {}))
+
+
+def _wine_reserve():
+    try:
+        from transport_manager import wine_ship_reserve
+        return max(0, int(wine_ship_reserve()))
+    except Exception:
+        return 0
+
+
+def _coupled_army_wave(fleet_item):
+    """The army item that waits for this blockade, or None."""
+    fid = fleet_item.get("id")
+    if not fid or fleet_item.get("missionType") != "fleet":
+        return None
+    for it in _attack_queue_items():
+        if it.get("waitsForFleet") == fid:
+            return it
+    return None
+
+
+def _blockade_lacks_trade_ships(session, fleet_item):
+    """#32: a blockade must not leave unless the troops coupled to it can follow. Their trade
+    ships are checked BEFORE the warships sail — once the blockade is gone the warships are
+    spent, and an army wave with no free ships was deferred until dropped, looting nothing.
+    The floor is the same one the army sender applies (`minTransporters`), so a held blockade
+    leaves as soon as the troops would really be sent. True → hold both waves."""
+    army = _coupled_army_wave(fleet_item)
+    if not army:
+        return False
+    needed = int(army.get("minTransporters") or army.get("transporters") or 0)
+    if needed <= 0:
+        return False
+    available = _available_trade_ships(session)
+    if available is None:
+        logger.warning("[attack] %s: navios livres desconhecidos — o bloqueio segue sem "
+                       "confirmar os navios da vaga de tropas", fleet_item.get("targetCityName"))
+        return False
+    reserved = wave_ship_reserve()
+    if army.get("respectWineReserve"):
+        reserved += _wine_reserve()
+    usable = max(0, available - reserved)
+    if usable >= needed:
+        return False
+    logger.info("[attack] %s: bloqueio retido — as tropas precisam de %d navios de comércio e "
+                "só há %d utilizáveis (%d livres, %d reservados); as duas vagas esperam juntas",
+                fleet_item.get("targetCityName"), needed, usable, available, reserved)
+    return True
+
+
+def _notify_wasted_blockade(item, deferrals):
+    """The troops of a blockade that already left were dropped: the warships sailed for nothing."""
+    logger.warning("[attack] %s (%s): bloqueio DESPERDIÇADO — as tropas foram adiadas %d vezes "
+                   "sem navios de comércio e saíram da fila", item.get("targetCityName"),
+                   item.get("targetPlayerName"), deferrals)
+    try:
+        from telegram_notifier import notify_blockade_wasted
+        notify_blockade_wasted(item.get("targetCityName", "?"), item.get("targetPlayerName", "?"),
+                               deferrals)
+    except Exception:
+        pass
 
 
 def _last_failure_is_vacation():
@@ -721,7 +800,10 @@ def process_attack_queue(session, in_active_hours=True):
         # target 24h ahead.
         global _last_feedback_text
         _last_feedback_text = ""
-        ok = _dispatch_attack(session, item)
+        if item.get("missionType") == "fleet" and _blockade_lacks_trade_ships(session, item):
+            ok = _DEFER                    # #32: hold the blockade, its troops could not follow
+        else:
+            ok = _dispatch_attack(session, item)
         dispatched += 1
 
         # No free ships yet — not a failure; reschedule (no attack_log, no retry count).
@@ -732,11 +814,14 @@ def process_attack_queue(session, in_active_hours=True):
                 queue_remove(ATTACK_QUEUE, [item.get("id")])
                 logger.warning("[attack] %s adiado %d vezes (sem navios) — removido da fila",
                                item.get("targetPlayerName"), deferrals)
-                try:
-                    from telegram_notifier import notify_queue_item_dropped
-                    notify_queue_item_dropped("combat", "%s (%s)" % (item.get("targetCityName", "?"), item.get("targetPlayerName", "?")), "adiado %d vezes por falta de navios" % deferrals)
-                except Exception:
-                    pass
+                if item.get("missionType") == "army" and item.get("fleetSentAt"):
+                    _notify_wasted_blockade(item, deferrals)
+                else:
+                    try:
+                        from telegram_notifier import notify_queue_item_dropped
+                        notify_queue_item_dropped("combat", "%s (%s)" % (item.get("targetCityName", "?"), item.get("targetPlayerName", "?")), "adiado %d vezes por falta de navios" % deferrals)
+                    except Exception:
+                        pass
             else:
                 wait_min = random.randint(5, 15)
                 queue_add(ATTACK_QUEUE, dict(item, deferrals=deferrals,

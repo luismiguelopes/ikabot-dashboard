@@ -1715,9 +1715,15 @@ def process_farm_targets(session, in_active_hours=True):
         return _state["wine_reserve"]
 
     def _free_ships_once():
-        """Trade ships the FARM may use this cycle = live free ships minus the wine reserve."""
+        """Trade ships the FARM may use this cycle = live free ships minus the wine reserve and
+        minus the ships promised to waves whose blockade has already left (#32)."""
         if _state["free_ships"] is None:
-            _state["free_ships"] = max(0, _free_ships(session) - _wine_reserve_once())
+            try:
+                from attack_manager import wave_ship_reserve
+                waves = wave_ship_reserve()
+            except Exception:
+                waves = 0
+            _state["free_ships"] = max(0, _free_ships(session) - _wine_reserve_once() - waves)
         return _state["free_ships"]
 
     def _can_dispatch():

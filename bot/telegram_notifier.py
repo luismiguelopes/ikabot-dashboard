@@ -372,6 +372,14 @@ def notify_attack_failed(target_city: str, player: str, attempts: int) -> None:
           f"removido da fila após {attempts} tentativas", level="error", category="combat")
 
 
+def notify_blockade_wasted(target_city: str, player: str, deferrals: int) -> None:
+    """The blockade left but its troops never did (no free trade ships): no loot (#32)."""
+    _record(raidsFailed=1)
+    _send(f"⚓ <b>Bloqueio desperdiçado</b>\n{_esc(target_city)} ({_esc(player)}) — as tropas "
+          f"foram adiadas {deferrals} vezes sem navios de comércio e saíram da fila; "
+          f"o bloqueio não rendeu saque", level="warning", category="combat")
+
+
 def notify_attack_incoming(origin: str, target_city: str, eta_mins: int,
                            troops: int, fleets: int) -> None:
     _record(incoming=1)

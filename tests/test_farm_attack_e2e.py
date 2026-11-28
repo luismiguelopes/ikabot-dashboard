@@ -21,8 +21,11 @@ import farm_manager as fm
 import tests.test_farm as base        # reuse the shared patches (not its fake queue)
 
 
-def _world(monkeypatch, tmp_path, *, garrison, free_ships=500, fleet=True, total_ships=None):
+def _world(monkeypatch, tmp_path, *, garrison, free_ships=500, fleet=True, total_ships=None,
+           queued=()):
     base._setup_db(tmp_path)
+    for it in queued:                    # items already in the attack queue before the farm runs
+        db_manager.queue_add("attack", dict(it))
     db_manager.farm_add({"targetCityId": "100", "targetCityName": "Alvo", "islandX": 41, "islandY": 43,
                          "islandId": "7", "minLoot": 30000, "maxEnemyShips": 0, "fleetLeadMin": 5})
     db_manager.farm_update("100", {"state": "SPYING", "swept_at": 1, "spy_dispatched_at": 1000,
@@ -36,6 +39,10 @@ def _world(monkeypatch, tmp_path, *, garrison, free_ships=500, fleet=True, total
     monkeypatch.setattr(db_manager, "queue_add", real_queue_add)        # the REAL queue
     monkeypatch.setattr(fm, "_confirm_inactive", lambda s, t: True)
     monkeypatch.setattr(fm, "_free_ships", lambda s: free_ships)
+    # The attack manager reads the same live count (the blockade's ship check, #32) and the
+    # wine reserve; pin both so no other test's files leak in.
+    monkeypatch.setattr(am, "_available_trade_ships", lambda session=None: free_ships)
+    monkeypatch.setattr(am, "_wine_reserve", lambda: 0)
     monkeypatch.setattr(fm, "LOGS_DIR", str(tmp_path))
     if total_ships:
         with open(tmp_path / "statusSummary.json", "w") as f:
@@ -185,3 +192,117 @@ def test_both_waves_say_they_come_from_the_farm_and_keep_it_when_released(monkey
     am.process_attack_queue(session=object())
     (army,) = db_manager.queue_items("attack")              # released and re-timed
     assert army["source"] == "farm"
+
+
+# ── #32: the blockade only leaves when its troops can follow ────────────────────────────────
+
+def _ships(monkeypatch, n):
+    monkeypatch.setattr(am, "_available_trade_ships", lambda session=None: n)
+
+
+def test_blockade_is_held_while_its_troops_have_no_trade_ships(monkeypatch, tmp_path):
+    """Live: the blockade left, the troops needed ~440 trade ships with 0 free, were deferred 13
+    times over ~4 h and dropped — the warships sailed for nothing. Now the blockade waits too."""
+    q = _world(monkeypatch, tmp_path, garrison={"Lancha rápida": 2}, total_ships=600)
+    assert q["army"]["minTransporters"] == 9
+    sent = _dispatcher(monkeypatch, {"fleet": [True], "army": []})
+    _ships(monkeypatch, 8)                                     # one short of the troops' floor
+    am.process_attack_queue(session=object())
+    assert sent == []                                          # no warship left
+    items = {it["missionType"]: it for it in db_manager.queue_items("attack")}
+    assert items["fleet"]["deferrals"] == 1 and items["fleet"]["dispatchAfter"] > time.time()
+    assert items["army"]["waitsForFleet"] == items["fleet"]["id"]     # both waves wait together
+    assert not am.has_due_attacks()
+
+    _ships(monkeypatch, 9)                                     # the ships are back
+    db_manager.queue_add("attack", dict(items["fleet"], dispatchAfter=0))
+    am.process_attack_queue(session=object())
+    assert sent == [("fleet", True)]
+    (army,) = db_manager.queue_items("attack")
+    assert not army["waitsForFleet"] and army["fleetSentAt"] > 0      # troops released
+
+
+def test_blockade_check_counts_the_wine_reserve_and_other_released_waves(monkeypatch, tmp_path):
+    released = {"id": "other", "missionType": "army", "targetCityId": "999", "source": "farm",
+                "transporters": 15, "fleetSentAt": 1, "waitsForFleet": "",
+                "dispatchAfter": int(time.time()) + 3600}
+    _world(monkeypatch, tmp_path, garrison={"Lancha rápida": 2}, total_ships=600)
+    db_manager.queue_add("attack", released)
+    sent = _dispatcher(monkeypatch, {"fleet": [True], "army": []})
+    monkeypatch.setattr(am, "_wine_reserve", lambda: 5)
+    _ships(monkeypatch, 28)                                    # 28 − 15 − 5 = 8 < 9
+    am.process_attack_queue(session=object())
+    assert sent == []
+    _ships(monkeypatch, 29)                                    # 29 − 15 − 5 = 9
+    for it in db_manager.queue_items("attack"):
+        if it["missionType"] == "fleet":
+            db_manager.queue_add("attack", dict(it, dispatchAfter=0))
+    am.process_attack_queue(session=object())
+    assert sent == [("fleet", True)]
+
+
+def test_unknown_ship_count_does_not_hold_the_blockade(monkeypatch, tmp_path):
+    _world(monkeypatch, tmp_path, garrison={"Lancha rápida": 2}, total_ships=600)
+    sent = _dispatcher(monkeypatch, {"fleet": [True], "army": []})
+    monkeypatch.setattr(am, "_available_trade_ships", lambda session=None: None)
+    am.process_attack_queue(session=object())
+    assert sent == [("fleet", True)]
+
+
+def test_released_wave_reserves_its_ships_from_other_farm_raids(monkeypatch, tmp_path):
+    """Between the blockade leaving and the troops leaving, another farm raid must not take the
+    wave's trade ships: 20 free − 15 promised = 5 < the floor of 9 → the new raid waits."""
+    released = {"id": "w1", "missionType": "army", "targetCityId": "999", "source": "farm",
+                "transporters": 15, "fleetSentAt": 1, "waitsForFleet": "",
+                "dispatchAfter": int(time.time()) + 3600}
+    q = _world(monkeypatch, tmp_path, garrison={}, fleet=False, free_ships=20, total_ships=600,
+               queued=[released])
+    assert [it["id"] for it in q.values()] == ["w1"]          # no second raid queued
+    t = db_manager.farm_get("100")
+    assert t["state"] == "IDLE" and t["next_action"] == "attack"
+
+
+def test_wave_reserve_only_counts_released_army_waves(monkeypatch, tmp_path):
+    base._setup_db(tmp_path)
+    for it in [
+        {"id": "a", "missionType": "army", "transporters": 15, "fleetSentAt": 1},   # counted
+        {"id": "b", "missionType": "army", "transporters": 7, "waitsForFleet": "f"},  # not left
+        {"id": "c", "missionType": "army", "transporters": 9},                       # no blockade
+        {"id": "f", "missionType": "fleet", "transporters": 0},
+    ]:
+        db_manager.queue_add("attack", it)
+    assert am.wave_ship_reserve() == 15
+    assert am.wave_ship_reserve(exclude_id="a") == 0
+
+
+def test_farm_army_dispatch_leaves_other_waves_ships_but_not_its_own(monkeypatch, tmp_path):
+    base._setup_db(tmp_path)
+    db_manager.queue_add("attack", {"id": "a", "missionType": "army", "transporters": 15,
+                                    "fleetSentAt": 1})
+    monkeypatch.setattr(am, "_wine_reserve", lambda: 4)
+    seen = []
+    monkeypatch.setattr(am, "_send_army_plunder",
+                        lambda *a, wine_reserve=0, **k: seen.append(wine_reserve) or True)
+    item = {"originCityId": "1", "targetCityId": "2", "islandId": "7", "units": {},
+            "transporters": 10, "missionType": "army", "respectWineReserve": 1}
+    am._dispatch_attack(object(), dict(item, id="a"))          # the released wave itself
+    am._dispatch_attack(object(), dict(item, id="z"))          # another farm raid
+    am._dispatch_attack(object(), dict(item, id="m", respectWineReserve=0))   # manual attack
+    assert seen == [4, 19, 0]
+
+
+def test_dropped_troops_after_the_blockade_left_warn_that_it_was_wasted(monkeypatch, tmp_path):
+    import telegram_notifier as tg
+    wasted, dropped = [], []
+    monkeypatch.setattr(tg, "notify_blockade_wasted", lambda *a: wasted.append(a), raising=False)
+    monkeypatch.setattr(tg, "notify_queue_item_dropped", lambda *a: dropped.append(a),
+                        raising=False)
+    _world(monkeypatch, tmp_path, garrison={"Lancha rápida": 2})
+    _dispatcher(monkeypatch, {"fleet": [True], "army": [am._DEFER]})
+    am.process_attack_queue(session=object())                  # blockade leaves
+    (army,) = db_manager.queue_items("attack")
+    db_manager.queue_add("attack", dict(army, deferrals=12, dispatchAfter=0))
+    am.process_attack_queue(session=object())                  # 13th deferral → dropped
+    assert db_manager.queue_items("attack") == []
+    assert wasted == [("Alvo", army["targetPlayerName"], 13)]
+    assert dropped == []
