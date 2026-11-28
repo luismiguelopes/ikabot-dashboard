@@ -11,7 +11,8 @@ import { SpyModal } from './SpyModal'
 import { AttackModal } from './AttackModal'
 import { FarmSettings } from '../dispatch/FarmSettings'
 import type { WorldScanData, WorldScanPlayer, OwnCity } from '../../types'
-import type { CitySpyCounts, FarmTarget, LootStat, SpyMission } from './types'
+import type { CitySpyCounts, LootStat, SpyMission } from './types'
+import type { FarmTarget } from '../../types/farm'
 
 // A verified full sweep lets a NON-fleet target be added to farm/loop without re-scouting for this long
 // (mirrors the farm's _SWEEP_REUSE_MAX_AGE). Fleet targets are always re-scouted regardless.

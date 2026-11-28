@@ -8,7 +8,8 @@ import { askConfirm } from '../ui/Modal'
 import { apiAction } from '../../api'
 import type { OwnCity, WorldScanPlayer } from '../../types'
 import { selectClass, btnClass, travelSecs } from './shared'
-import type { MilitaryData, MilitaryUnit, FarmTarget } from './shared'
+import type { MilitaryData, MilitaryUnit } from './shared'
+import type { FarmTarget } from '../../types/farm'
 
 interface DispatchTarget {
   type:       'own' | 'enemy'
