@@ -28,13 +28,12 @@ from ikabot.config import actionRequest
 
 _RESOURCES_ENG = ['Wood', 'Wine', 'Marble', 'Crystal', 'Sulfur']
 
-# Wall-clock cap for a single building-upgrade step. The stock expandBuilding runs
-# synchronously on the worker and can block without issuing any game request (e.g.
-# waitForConstruction's wait() loop), so the per-request socket timeout never fires and the
-# heartbeat goes stale — the healthcheck then flags the container unhealthy and autoheal
-# restarts it (seen 2026-10-16: a 34-min freeze on a Polis warehouse step). SIGALRM interrupts
-# the block whatever its cause (socket read OR a wait()/sleep), so the worker recovers on its
-# own instead of needing a restart; the queue retries the step next cycle. 0 disables it.
+# Wall-clock cap for a single building-upgrade step. The step used to go through the stock
+# expandBuilding, which ends in waitForConstruction and blocked until the building finished
+# (seen 2026-10-16: a 34-min freeze on a Polis warehouse step; #4: every successful start
+# tripped this cap). The step now sends the upgrade POST itself, so the cap stays only as a
+# safety net for a real hang (e.g. a stuck socket read): SIGALRM interrupts the block whatever
+# its cause, the heartbeat resumes and the queue retries next cycle. 0 disables it.
 BUILD_STEP_TIMEOUT_SECS = int(os.getenv("BUILD_STEP_TIMEOUT_SECS", "150"))
 
 
@@ -998,6 +997,38 @@ def _needs_transport_for_buffer(city_name, item, target_b, city_data):
     return any(cost_check[i] > 0 and avail_check[i] - cost_check[i] < buf[i] for i in range(5))
 
 
+def _upgrade_params(city_id, building):
+    """Parameters of the UpgradeExistingBuilding POST for one building (the stock
+    expandBuilding request). actionRequest is ikabot's placeholder, which the session swaps
+    for the live token — passing params (not a URL string) keeps a spent token out of the
+    request cache."""
+    return {
+        "action":         "UpgradeExistingBuilding",
+        "actionRequest":  actionRequest,
+        "cityId":         city_id,
+        "position":       building["position"],
+        "level":          building["level"],
+        "currentCityId":  city_id,
+        "backgroundView": "city",
+        "templateView":   building["building"],
+        "ajax":           1,
+    }
+
+
+def _count_failed_attempt(items, item, city_name):
+    """One more failed start for the head item; after 5 in a row it leaves the queue."""
+    item["failedAttempts"] = item.get("failedAttempts", 0) + 1
+    if item["failedAttempts"] >= 5:
+        logger.warning("      -> [aviso] %d tentativas falhadas consecutivas para %s. A remover da fila.",
+                       item["failedAttempts"], item["building"])
+        items.pop(0)
+        try:
+            from telegram_notifier import notify_queue_item_dropped
+            notify_queue_item_dropped("build", "%s — %s" % (city_name, item["building"]), "%d tentativas falhadas seguidas" % item["failedAttempts"])
+        except Exception:
+            pass
+
+
 def process_building_queue(session, ids, cities):
     """Process one queue cycle. Returns True if any transport was dispatched."""
     from empire_utils import is_paused
@@ -1161,19 +1192,26 @@ def process_building_queue(session, ids, cities):
                        lv=target_b["level"], btype=target_b["building"], pos=target_b["position"],
                        can=target_b.get("canUpgrade"), cit=city_data.get("freeCitizens")))
 
-        from ikabot.function.constructionList import expandBuilding as _expandBuilding
-        target_for_expand = dict(target_b)
-        target_for_expand["upgradeTo"] = target_b["level"] + 1
+        # The upgrade POST is sent here instead of through the stock expandBuilding, which ends
+        # in waitForConstruction and blocks until the building finishes — every successful start
+        # tripped the watchdog and counted as a failure (#4). Same 5-15 s pause as the stock
+        # path, and no other request between the view=city read above and the POST.
+        from transport_manager import _post_feedback
+        resp = ""
         try:
             with _build_step_watchdog(BUILD_STEP_TIMEOUT_SECS):
-                _expandBuilding(session, city_id, target_for_expand, False)
+                time.sleep(random.randint(5, 15))
+                resp = session.post(params=_upgrade_params(city_id, target_b))
         except _BuildStepTimeout:
-            # The worker was blocking inside the stock upgrade path (socket or wait()). Bail out
-            # so the heartbeat resumes and autoheal doesn't restart us; the queue retries next cycle.
+            # A real hang (e.g. a stuck socket read). Bail out so the heartbeat resumes and
+            # autoheal doesn't restart us; the queue retries next cycle.
             logger.warning(lm("queue_step_timeout", city=city_name, secs=BUILD_STEP_TIMEOUT_SECS))
-            next_item["failedAttempts"] = next_item.get("failedAttempts", 0) + 1
+            _count_failed_attempt(items, next_item, city_name)
             changed = True
             continue
+        fb_type, fb_text = _post_feedback(resp or "")
+        if fb_type == 11:
+            logger.warning(lm("queue_game_feedback", city=city_name, text=fb_text))
 
         time.sleep(random.randint(1, 4))
         html2 = session.get("view=city&cityId={}".format(city_id))
@@ -1193,6 +1231,7 @@ def process_building_queue(session, ids, cities):
                 }
                 started = True
                 changed = True
+                next_item["failedAttempts"] = 0  # "5 in a row" must mean 5 consecutive failures
                 logger.info(lm("queue_started", city=city_name, building=next_item["building"],
                                from_lv=target_b["level"], to_lv=target_b["level"] + 1))
 
@@ -1202,17 +1241,8 @@ def process_building_queue(session, ids, cities):
             logger.warning("      -> [diag] pos=%s level=%s canUpgrade=%s isMaxLevel=%s isBusy=%s building=%s",
                            pos_idx, b_diag.get("level"), b_diag.get("canUpgrade"),
                            b_diag.get("isMaxLevel"), b_diag.get("isBusy"), b_diag.get("building"))
-            next_item["failedAttempts"] = next_item.get("failedAttempts", 0) + 1
+            _count_failed_attempt(items, next_item, city_name)
             changed = True
-            if next_item["failedAttempts"] >= 5:
-                logger.warning("      -> [aviso] %d tentativas falhadas consecutivas para %s. A remover da fila.",
-                               next_item["failedAttempts"], next_item["building"])
-                items.pop(0)
-                try:
-                    from telegram_notifier import notify_queue_item_dropped
-                    notify_queue_item_dropped("build", "%s — %s" % (city_name, next_item["building"]), "%d tentativas falhadas seguidas" % next_item["failedAttempts"])
-                except Exception:
-                    pass
 
     # Clean up inProgress entries whose ETA has passed but have no matching queue items.
     # This happens when the user clears/removes queue items while a build is running,
