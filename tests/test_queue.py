@@ -249,7 +249,6 @@ def test_build_step_watchdog_disabled_is_a_noop():
 # The step used to call the stock expandBuilding, which waits for the building to finish and
 # tripped the 150 s watchdog on every successful start. It now posts the upgrade itself.
 import json as _json
-import logging as _logging
 import empire_utils as _eu
 
 
@@ -275,7 +274,19 @@ class _Session:
         return self.post_resp
 
 
-def _run_step(monkeypatch, item, session):
+class _Log:
+    """Collects what the step logs. The module logger may not propagate to caplog
+    (it depends on how the ikabot package configured it), so the tests read this instead."""
+    def __init__(self):
+        self.lines = []
+
+    def _add(self, msg, *args, **kwargs):
+        self.lines.append(msg % args if args else msg)
+
+    debug = info = warning = error = _add
+
+
+def _run_step(monkeypatch, item, session, log=None):
     data = {"enabled": True, "queues": {"Capital": [item]}, "inProgress": {}, "transportErrors": {}}
     saved = {}
     monkeypatch.setattr(queue_processor, "_load_queue", lambda: data)
@@ -285,20 +296,21 @@ def _run_step(monkeypatch, item, session):
     monkeypatch.setattr(queue_processor, "_needs_transport_for_buffer", lambda *a: False)
     monkeypatch.setattr(queue_processor.time, "sleep", lambda s: None)
     monkeypatch.setattr(_eu, "is_paused", lambda: False)
+    monkeypatch.setattr(queue_processor, "logger", log or _Log())
     queue_processor.process_building_queue(session, ["101"], {"101": {"name": "Capital"}})
     return data
 
 
-def test_upgrade_start_records_in_progress_same_cycle(monkeypatch, caplog):
+def test_upgrade_start_records_in_progress_same_cycle(monkeypatch):
     item = {"building": "Armazém", "targetLevel": 14, "failedAttempts": 0}
     s = _Session([_city(), _city(busy=True, completed=1700000000)])
-    with caplog.at_level(_logging.INFO):
-        data = _run_step(monkeypatch, item, s)
+    log = _Log()
+    data = _run_step(monkeypatch, item, s, log)
     ip = data["inProgress"]["Capital"]
     assert ip["fromLevel"] == 12 and ip["toLevel"] == 13 and ip["eta"] == 1700000000
     assert item["failedAttempts"] == 0
     started = _eu.lm("queue_started", city="Capital", building="Armazém", from_lv=12, to_lv=13)
-    assert any(started in r.getMessage() for r in caplog.records)
+    assert started in log.lines
 
 
 def test_upgrade_post_params_use_the_placeholder(monkeypatch):
@@ -317,11 +329,11 @@ def test_upgrade_start_resets_previous_failures(monkeypatch):
     assert item["failedAttempts"] == 0
 
 
-def test_upgrade_refused_counts_one_failure_and_logs_feedback(monkeypatch, caplog):
+def test_upgrade_refused_counts_one_failure_and_logs_feedback(monkeypatch):
     item = {"building": "Armazém", "targetLevel": 14, "failedAttempts": 0}
     resp = _json.dumps([["provideFeedback", [{"type": 11, "text": "Recursos insuficientes"}]]])
-    with caplog.at_level(_logging.INFO):
-        data = _run_step(monkeypatch, item, _Session([_city(), _city(busy=False)], post_resp=resp))
+    log = _Log()
+    data = _run_step(monkeypatch, item, _Session([_city(), _city(busy=False)], post_resp=resp), log)
     assert item["failedAttempts"] == 1
     assert "Capital" not in data["inProgress"]
-    assert any("Recursos insuficientes" in r.getMessage() for r in caplog.records)
+    assert any("Recursos insuficientes" in line for line in log.lines)
