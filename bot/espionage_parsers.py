@@ -10,7 +10,7 @@ parser tests keep working unchanged.
 import os
 import time
 
-from empire_utils import logger
+from empire_utils import lm, logger
 
 
 def _parse_safehouse_page(html, city_name):
@@ -130,7 +130,7 @@ def _parse_active_spy_missions(html):
         is_stationed = bool(STATIONED.search(chunk))
         is_traveling = bool(TRAVELING.search(chunk))
         if not is_stationed and not is_traveling:
-            logger.debug("[espionage] activa: bloco spyinfo com status desconhecido — a saltar")
+            logger.debug(lm("espionage_active_unknown_status"))
             continue
 
         state = 'WAITING_AT_CITY' if is_stationed else 'TRAVELING'
@@ -163,7 +163,7 @@ def _parse_active_spy_missions(html):
                 city_name = title_m.group(1) or title_m.group(2) or city_name
 
         if city_id is None and x is None:
-            logger.debug("[espionage] activa: bloco sem cityId/coords — a saltar")
+            logger.debug(lm("espionage_active_no_city"))
             continue
 
         num_agents = None
@@ -190,11 +190,11 @@ def _parse_active_spy_missions(html):
             "state":          state,
             "countdown_secs": countdown_secs,
         })
-        logger.debug("[espionage] activa: %s x=%s y=%s cityId=%s countdown=%s",
-                     state, x, y, city_id, countdown_secs)
+        logger.debug(lm("espionage_active_found", state=state, x=x, y=y, city_id=city_id,
+                        countdown=countdown_secs))
 
     if results:
-        logger.debug("[espionage] %d espião(ões) activo(s) detectado(s) no safehouse", len(results))
+        logger.debug(lm("espionage_active_count", n=len(results)))
     return results
 
 
@@ -315,7 +315,7 @@ def _parse_reports_from_html(html):
     # Split the HTML at each header row so each chunk covers one full report.
     splits = list(re.finditer(r'(?=<tr[^>]+id=["\']message(\d+)["\'])', html, re.IGNORECASE))
     if not splits:
-        logger.debug("[espionage] _parse_reports_from_html: nenhum relatório encontrado no HTML")
+        logger.debug(lm("espionage_reports_none"))
         return results
 
     for k, split in enumerate(splits):
@@ -444,7 +444,7 @@ def _parse_reports_from_html(html):
             "readAt":         read_at,
         }
 
-    logger.debug("[espionage] _parse_reports_from_html: %d relatório(s) encontrado(s)", len(results))
+    logger.debug(lm("espionage_reports_found", n=len(results)))
     return results
 
 

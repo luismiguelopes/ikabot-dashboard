@@ -163,7 +163,7 @@ def _publish(cp, final):
             "failedIslands":  [str(i) for i in cp.get("failedIslands", [])],
         }, indent=2)
     except Exception:
-        logger.warning("[scan] escrita do world_scan.json falhou", exc_info=True)
+        logger.warning(lm("scan_write_failed"), exc_info=True)
 
 
 def _publish_partial(cp):
@@ -510,6 +510,6 @@ def process_watchlist(session, in_active_hours=True):
     try:
         atomic_write_json(_WORLD_SCAN_PATH, scan, indent=2)
     except Exception:
-        logger.warning("[watchlist] falha ao gravar world_scan.json", exc_info=True)
+        logger.warning(lm("watchlist_write_failed"), exc_info=True)
     _save_state()
-    logger.info("[watchlist] %d ilha(s) de alvos re-escaneada(s)", updated)
+    logger.info(lm("watchlist_rescanned", n=updated))
