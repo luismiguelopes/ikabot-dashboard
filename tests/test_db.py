@@ -7,17 +7,17 @@ import os
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import db_manager
+from conftest import setup_db
 
 # ── Redirect DB to a temp file for isolation ─────────────────────────────────
 
-def _setup_tmp_db(tmp_path):
-    db_manager.DB_PATH = os.path.join(tmp_path, "test.db")
-    db_manager._LOGS_DIR = tmp_path
-    db_manager._DB_INIT_DONE = False
+def _setup_tmp_db(tmp):
+    setup_db(Path(tmp))
 
 
 # ── Empire snapshot ───────────────────────────────────────────────────────────
@@ -251,9 +251,7 @@ def test_queue_transport_errors():
 # ── P6.3: daily SQLite backup with rotation ──────────────────────────────────
 
 def test_backup_db_daily_and_rotation(tmp_path):
-    db_manager.DB_PATH = str(tmp_path / "test.db")
-    db_manager._LOGS_DIR = str(tmp_path)
-    db_manager._DB_INIT_DONE = False
+    setup_db(tmp_path)
     db_manager.farm_add({"targetCityId": "1", "targetCityName": "Alvo",
                          "islandX": 1, "islandY": 2, "islandId": "3"})
     dest_dir = tmp_path / "backups"

@@ -20,6 +20,7 @@ sys.modules.setdefault("telegram_notifier", _tg_stub)
 # that dir holds 0-byte db_manager.py/telegram_notifier.py docker mountpoint artifacts,
 # and the sys.modules cache is what keeps app.py's own import bound to the real module.
 import db_manager
+from conftest import setup_db
 
 sys.path.insert(0, os.path.join(_ROOT, "ikabot_gui"))
 import app as flask_app
@@ -27,9 +28,7 @@ import app as flask_app
 
 def _client(monkeypatch, tmp_path):
     """Point every path constant the tested endpoints use at tmp, plus a fresh DB."""
-    db_manager.DB_PATH = str(tmp_path / "test.db")
-    db_manager._LOGS_DIR = str(tmp_path)
-    db_manager._DB_INIT_DONE = False
+    setup_db(tmp_path)
     monkeypatch.setattr(flask_app, "_db", db_manager)
     monkeypatch.setattr(flask_app, "LOGS_DIR", str(tmp_path))
     for const in ("ALERT_THRESHOLDS_PATH", "ESPIONAGE_SETTINGS_PATH",
@@ -711,9 +710,7 @@ def test_farm_settings_save_only_touches_the_keys_sent(monkeypatch, tmp_path):
 def test_legacy_marks_file_is_merged_into_the_database_and_retired(monkeypatch, tmp_path):
     """player_marks.json was not dead: marks written to it after the first migration never
     reached the database, and the dashboard still merged the file over the database."""
-    db_manager.DB_PATH = str(tmp_path / "test.db")
-    db_manager._LOGS_DIR = str(tmp_path)
-    db_manager._DB_INIT_DONE = False
+    setup_db(tmp_path)
     db_manager.save_mark("1_10_20", "1", "10", "20", "novo", "")            # in both, file newer
     db_manager.save_mark("2_10_20", "2", "10", "20", "alvo", "na base")     # in both, db newer
     future, past = int(time.time()) + 100, 1000
@@ -737,9 +734,7 @@ def test_legacy_marks_file_is_merged_into_the_database_and_retired(monkeypatch, 
 
 
 def test_stale_queue_file_is_retired_not_reimported(monkeypatch, tmp_path):
-    db_manager.DB_PATH = str(tmp_path / "test.db")
-    db_manager._LOGS_DIR = str(tmp_path)
-    db_manager._DB_INIT_DONE = False
+    setup_db(tmp_path)
     db_manager.init_db()
     (tmp_path / "building_queue.json").write_text(json.dumps(
         {"enabled": True, "queues": {"Polis": [{"building": "Museu", "targetLevel": 17}]}}))

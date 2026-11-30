@@ -12,12 +12,11 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import db_manager
+from conftest import setup_db
 
 
 def _db(monkeypatch, tmp_path):
-    monkeypatch.setattr(db_manager, "DB_PATH", str(tmp_path / "t.db"))
-    monkeypatch.setattr(db_manager, "_LOGS_DIR", str(tmp_path))
-    monkeypatch.setattr(db_manager, "_DB_INIT_DONE", False)
+    setup_db(tmp_path)
 
 
 def _seed(n=2):

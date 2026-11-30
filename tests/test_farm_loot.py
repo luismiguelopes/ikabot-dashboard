@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.modules.setdefault("telegram_notifier", types.ModuleType("telegram_notifier"))
 
 import db_manager
+from conftest import setup_db
 import farm_manager as fm
 
 
@@ -140,9 +141,7 @@ def test_attack_was_sent_ignores_a_sibling_dispatch(monkeypatch):
 
 
 def test_logs_store_the_city_ids(tmp_path, monkeypatch):
-    monkeypatch.setattr(db_manager, "DB_PATH", str(tmp_path / "t.db"))
-    monkeypatch.setattr(db_manager, "_LOGS_DIR", str(tmp_path))
-    monkeypatch.setattr(db_manager, "_DB_INIT_DONE", False)
+    setup_db(tmp_path)
     db_manager.log_loot({"ts": 1, "fromCity": "X", "fromCityId": "42", "fromPlayer": "P",
                          "resources": [1, 0, 0, 0, 0], "returnKey": "k"})
     db_manager.log_attack({"targetCity": "X", "targetCityId": "42", "success": True})
@@ -153,9 +152,7 @@ def test_logs_store_the_city_ids(tmp_path, monkeypatch):
 def test_renamed_city_and_siblings_against_the_real_log(tmp_path, monkeypatch):
     """Through the real DB (no stub): a renamed city is still found by id, and a flood of
     same-prefix sibling rows cannot push the target's own row out of the window."""
-    monkeypatch.setattr(db_manager, "DB_PATH", str(tmp_path / "t.db"))
-    monkeypatch.setattr(db_manager, "_LOGS_DIR", str(tmp_path))
-    monkeypatch.setattr(db_manager, "_DB_INIT_DONE", False)
+    setup_db(tmp_path)
     db_manager.log_loot({"ts": 200, "fromCity": "Renamed", "fromCityId": "5", "fromPlayer": "RxDxR",
                          "resources": [1000, 0, 0, 0, 0], "returnKey": "own"})
     for i in range(40):

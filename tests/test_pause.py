@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import empire_utils
 import db_manager
+from conftest import setup_db
 import attack_manager as am
 import transport_manager as tm
 
@@ -40,9 +41,7 @@ def test_is_paused_false(tmp_path):
 
 def test_attack_queue_skipped_when_paused(monkeypatch, tmp_path):
     _setup(tmp_path, True)
-    db_manager.DB_PATH = str(tmp_path / "t.db")
-    db_manager._LOGS_DIR = str(tmp_path)
-    db_manager._DB_INIT_DONE = False
+    setup_db(tmp_path)
     db_manager.queue_add("attack", {"id": "a1", "dispatchAfter": int(time.time()) - 10})
     called = []
     monkeypatch.setattr(am, "_dispatch_attack", lambda s, i: called.append(1) or True)
@@ -55,9 +54,7 @@ def test_attack_queue_skipped_when_paused(monkeypatch, tmp_path):
 
 def test_transport_queue_skipped_when_paused(monkeypatch, tmp_path):
     _setup(tmp_path, True)
-    db_manager.DB_PATH = str(tmp_path / "t2.db")
-    db_manager._LOGS_DIR = str(tmp_path)
-    db_manager._DB_INIT_DONE = False
+    setup_db(tmp_path)
     db_manager.queue_add("transport", {"id": "t1", "dispatchAfter": int(time.time()) - 10})
     called = []
     monkeypatch.setattr(tm, "_dispatch_scheduled_transport",
@@ -69,9 +66,7 @@ def test_transport_queue_skipped_when_paused(monkeypatch, tmp_path):
 
 def test_attack_queue_runs_when_not_paused(monkeypatch, tmp_path):
     _setup(tmp_path, False)
-    db_manager.DB_PATH = str(tmp_path / "t3.db")
-    db_manager._LOGS_DIR = str(tmp_path)
-    db_manager._DB_INIT_DONE = False
+    setup_db(tmp_path)
     db_manager.queue_add("attack", {"id": "a1", "dispatchAfter": int(time.time()) - 10,
                                     "targetPlayerName": "P", "targetCityName": "C"})
     called = []

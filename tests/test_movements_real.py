@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.modules.setdefault("telegram_notifier", types.ModuleType("telegram_notifier"))
 
 import db_manager
+from conftest import setup_db
 import empire_collector as ec
 
 _FIXTURE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "military_advisor.json")
@@ -30,9 +31,7 @@ class _Session:
 
 
 def _env(monkeypatch, tmp_path):
-    monkeypatch.setattr(db_manager, "DB_PATH", str(tmp_path / "t.db"))
-    monkeypatch.setattr(db_manager, "_LOGS_DIR", str(tmp_path))
-    monkeypatch.setattr(db_manager, "_DB_INIT_DONE", False)
+    setup_db(tmp_path)
     monkeypatch.setattr(ec, "LOGS_DIR", str(tmp_path))
     monkeypatch.setattr(ec, "save_capture", lambda *a, **k: None)
     monkeypatch.setattr(ec, "_load_alert_settings", lambda: {"returnEnabled": False, "incomingEnabled": False})
