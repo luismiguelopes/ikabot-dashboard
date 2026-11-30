@@ -16,7 +16,7 @@ import os
 import random
 import time
 
-from empire_utils import LOGS_DIR, logger
+from empire_utils import LOGS_DIR, lm, logger
 import settings_registry
 from empire_utils import atomic_write_json
 
@@ -48,7 +48,7 @@ def _transport_queue_items():
         from db_manager import queue_items
         return queue_items(TRANSPORT_QUEUE)
     except Exception:
-        logger.error("[transport] leitura da fila falhou", exc_info=True)
+        logger.error(lm("transport_queue_read_failed"), exc_info=True)
         return []
 
 
@@ -141,10 +141,11 @@ def _dispatch_scheduled_transport(session, item):
     if total <= 0:
         return False, "sem recursos disponíveis na origem"
 
-    logger.info("[transport] a enviar %s → %s: %s (%d %s)",
-                item.get("originCityName", origin_id), item.get("destCityName", dest_id),
-                {k: v for k, v in zip(_RESOURCES_ENG, send_list) if v > 0},
-                ships, "cargueiros" if use_freighters else "navios")
+    logger.info(lm("transport_sending",
+                   origin=item.get("originCityName", origin_id), dest=item.get("destCityName", dest_id),
+                   resources={k: v for k, v in zip(_RESOURCES_ENG, send_list) if v > 0},
+                   ships=int(ships),
+                   kind=lm("transport_kind_freighters") if use_freighters else lm("transport_kind_ships")))
     ok = _dispatch_transport(session, origin_id, dest_id, island_id,
                              ships, send_list, use_freighters=use_freighters)
     if ok:
@@ -167,7 +168,7 @@ def process_transport_queue(session, in_active_hours=True):
         return
     from empire_utils import is_paused
     if is_paused():
-        logger.info("[pause] em pausa — fila de transportes ignorada")
+        logger.info(lm("transport_paused"))
         return
 
     pending = _transport_queue_items()
@@ -177,7 +178,7 @@ def process_transport_queue(session, in_active_hours=True):
     try:
         from db_manager import queue_add, queue_remove
     except Exception:
-        logger.error("[transport] db_manager indisponível", exc_info=True)
+        logger.error(lm("transport_db_unavailable"), exc_info=True)
         return
 
     dispatched = 0
@@ -192,14 +193,13 @@ def process_transport_queue(session, in_active_hours=True):
         dispatched += 1
         if ok:
             queue_remove(TRANSPORT_QUEUE, [item.get("id")])
-            logger.info("[transport] transporte enviado → %s", item.get("destCityName"))
+            logger.info(lm("transport_sent", dest=item.get("destCityName")))
         else:
             retries = item.get("retries", 0) + 1
             if retries >= 3:
                 queue_remove(TRANSPORT_QUEUE, [item.get("id")])
                 record_transport_failure(item, error, retries)
-                logger.warning("[transport] falhou %d vezes (%s) → removido da fila",
-                               retries, error)
+                logger.warning(lm("transport_dropped", n=int(retries), error=error))
                 try:
                     from telegram_notifier import notify_queue_item_dropped
                     notify_queue_item_dropped("transport", "%s → %s" % (item.get("originCityName", "?"), item.get("destCityName", "?")), "falhou %d vezes: %s" % (retries, error))
@@ -209,8 +209,7 @@ def process_transport_queue(session, in_active_hours=True):
                 retry_mins = random.randint(10, 25)
                 queue_add(TRANSPORT_QUEUE, dict(item, retries=retries, lastError=str(error or "")[:200],
                           dispatchAfter=int(time.time()) + retry_mins * 60))
-                logger.warning("[transport] falhou (%s) — tentativa %d/3, nova em %d min",
-                               error, retries, retry_mins)
+                logger.warning(lm("transport_retry", error=error, n=int(retries), mins=int(retry_mins)))
 
 
 TRANSPORT_FAILURES_PATH = os.path.join(LOGS_DIR, "transport_failures.json")
@@ -235,7 +234,7 @@ def record_transport_failure(item, error, retries, now=None):
     try:
         atomic_write_json(TRANSPORT_FAILURES_PATH, {"failures": items}, indent=2)
     except Exception as e:
-        logger.warning("[transport] não foi possível registar a falha: %s", e)
+        logger.warning(lm("transport_failure_record_failed", error=e))
 
 
 # ── Consolidation mode ────────────────────────────────────────────────────────
@@ -358,12 +357,12 @@ def process_consolidation(session, in_active_hours=True):
 
     dest = _get_own_city(settings["destCityId"])
     if not dest:
-        logger.warning("[consolidate] cidade destino %s não encontrada", settings["destCityId"])
+        logger.warning(lm("consolidate_dest_not_found", city_id=settings["destCityId"]))
         return
     dest_name   = dest.get("name", "")
     dest_island = str(dest.get("islandId", ""))
     if not dest_island:
-        logger.warning("[consolidate] destino %s sem islandId — aguarda ciclo do império", dest_name)
+        logger.warning(lm("consolidate_dest_no_island", city=dest_name))
         return
 
     from ikabot.helpers.naval import getAvailableShips, getAvailableFreighters
@@ -415,7 +414,7 @@ def process_consolidation(session, in_active_hours=True):
         if use_freight:
             time.sleep(random.randint(2, 5))
     except Exception:
-        logger.warning("[consolidate] não foi possível obter navios — a saltar")
+        logger.warning(lm("consolidate_ships_unavailable"))
         return
 
     # Consolidation is pure housekeeping — yield trade ships to any imminent farm raid.
@@ -454,18 +453,18 @@ def process_consolidation(session, in_active_hours=True):
                                  use_freighters=(kind == "freighters"))
         dispatched_any[0] = True
         if not ok:
-            logger.warning("[consolidate] envio de %s (%s) recusado pelo servidor",
-                           src.get("name", ""), kind)
+            logger.warning(lm("consolidate_refused", city=src.get("name", ""), kind=kind))
             return 0
         for i in range(5):
             remaining[i] = max(0, remaining[i] - send_list[i])
         sent = sum(send_list)
         src_name = src.get("name", "")
         sent_summary[src_name] = sent_summary.get(src_name, 0) + sent
-        logger.info("[consolidate] %s → %s: %s (%d %s)",
-                    src_name, dest_name,
-                    {k: v for k, v in zip(_RESOURCES_ENG, send_list) if v > 0},
-                    ships_to_use, "cargueiros" if kind == "freighters" else "navios")
+        logger.info(lm("consolidate_sent", src=src_name, dest=dest_name,
+                       resources={k: v for k, v in zip(_RESOURCES_ENG, send_list) if v > 0},
+                       ships=int(ships_to_use),
+                       kind=lm("transport_kind_freighters") if kind == "freighters"
+                       else lm("transport_kind_ships")))
         return ships_to_use
 
     ignored = {str(c) for c in (settings.get("ignoreCityIds") or [])}
@@ -549,12 +548,12 @@ def process_consolidation(session, in_active_hours=True):
         # Marking the round as done made it wait the whole interval (6h) again; look again
         # in half an hour instead.
         state["lastRun"] = now - interval_secs + min(interval_secs, _CONSOLIDATE_RETRY_SECS)
-        logger.info("[consolidate] havia excedente mas nada saiu (sem navios?) — nova "
-                    "tentativa em %d min", min(interval_secs, _CONSOLIDATE_RETRY_SECS) // 60)
+        logger.info(lm("consolidate_nothing_sent",
+                       mins=int(min(interval_secs, _CONSOLIDATE_RETRY_SECS) // 60)))
     state["lastSent"] = sent_summary
     _save_consolidate_state(state)
     if sent_summary:
-        logger.info("[consolidate] ronda concluída → %s: %s", dest_name, sent_summary)
+        logger.info(lm("consolidate_round_done", dest=dest_name, summary=sent_summary))
         try:
             from telegram_notifier import notify_consolidation_done
             notify_consolidation_done(dest_name, str(sent_summary))
@@ -678,7 +677,7 @@ def process_wine_balancer(session, in_active_hours=True):
         ship_cap, _ = getShipCapacity(session)
         time.sleep(random.randint(2, 5))
     except Exception:
-        logger.warning("[wine] não foi possível obter navios — a saltar")
+        logger.warning(lm("wine_ships_unavailable"))
         return
     if ships_available <= 0 or ship_cap <= 0:
         return
@@ -728,11 +727,11 @@ def process_wine_balancer(session, in_active_hours=True):
                 ships_available -= ships_to_use
                 src[1] -= amount
                 remaining -= amount
-                logger.info("[wine] %s → %s: %d vinho (%d navios, runway %dh)",
-                            src_name, dest_name, int(amount), ships_to_use, runs_out // 3600)
+                logger.info(lm("wine_sent", src=src_name, dest=dest_name, amount=int(amount),
+                               ships=int(ships_to_use), hours=int(runs_out // 3600)))
                 shipments.append((src_name, dest_name, int(amount), ships_to_use))
             else:
-                logger.warning("[wine] envio de %s → %s recusado", src_name, dest_name)
+                logger.warning(lm("wine_refused", src=src_name, dest=dest_name))
     if shipments:
         try:
             from telegram_notifier import notify_wine_balanced
@@ -822,7 +821,7 @@ def _write_wine_buy_status(status):
                 pass
         atomic_write_json(WINE_BUY_STATUS_PATH, status, indent=2)
     except Exception:
-        logger.error("[wine-buy] falha a escrever status", exc_info=True)
+        logger.error(lm("wine_buy_status_write_failed"), exc_info=True)
 
 
 def _set_market_resource(session, city, resource_index):
@@ -929,7 +928,7 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
     commercial = getCommercialCities(session)
     time.sleep(random.randint(2, 5))
     if not commercial:
-        logger.info("[wine-buy] nenhuma cidade com entreposto — a saltar")
+        logger.info(lm("wine_buy_no_market"))
         _write_wine_buy_status({"dryRun": dry, "deficit": deficit, "bought": 0, "spent": 0,
                                 "note": "sem entreposto comercial", "buys": []})
         return
@@ -938,7 +937,7 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
     gold_floor = int(settings["goldFloor"])
     budget = min(gold - gold_floor, int(settings["maxSpendPerCycle"]))
     if budget <= 0:
-        logger.info("[wine-buy] ouro (%d) no/abaixo do piso (%d) — a saltar", gold, gold_floor)
+        logger.info(lm("wine_buy_gold_floor", gold=int(gold), floor=int(gold_floor)))
         _notify_buy_blocked("ouro no piso", f"{gold} ouro, piso {gold_floor}")
         _write_wine_buy_status({"dryRun": dry, "deficit": deficit, "bought": 0, "spent": 0,
                                 "gold": gold, "note": "ouro no piso", "buys": []})
@@ -949,7 +948,7 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
         ships = int(getAvailableShips(session))
         time.sleep(random.randint(2, 5))
     except Exception:
-        logger.warning("[wine-buy] não foi possível obter navios — a saltar")
+        logger.warning(lm("wine_buy_ships_unavailable"))
         return
     if ship_cap <= 0:
         return
@@ -957,7 +956,7 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
     # city is in a wine emergency (below criticalHours): then it may use the reserved
     # ships too, since a wine-out costs population (same stance as the balancer).
     if critical:
-        logger.info("[wine-buy] ruptura crítica de vinho — a usar também os navios reservados ao farm")
+        logger.info(lm("wine_buy_critical"))
     else:
         try:
             from farm_manager import apply_ship_reserve
@@ -965,7 +964,7 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
         except Exception:
             pass
     if not dry and ships <= 0:
-        logger.info("[wine-buy] sem navios livres (reservados p/ farm) — a saltar")
+        logger.info(lm("wine_buy_no_free_ships"))
         _notify_buy_blocked("sem navios livres", "reservados para o farm")
         _write_wine_buy_status({"dryRun": dry, "deficit": deficit, "bought": 0, "spent": 0,
                                 "gold": gold, "note": "sem navios livres", "buys": []})
@@ -988,7 +987,7 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
                       if o.get("tipo") == "wine" and o["amountAvailable"] > 0
                       and o["precio"] <= max_price]
         except Exception:
-            logger.error("[wine-buy] falha a obter ofertas em %s", city.get("name"), exc_info=True)
+            logger.error(lm("wine_buy_offers_failed", city=city.get("name")), exc_info=True)
             continue
         offers.sort(key=lambda o: o["precio"])
         for offer in offers:
@@ -1009,8 +1008,8 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
             rec = {"seller": offer["jugadorAComprar"], "fromCity": offer["ciudadDestino"],
                    "toCity": city["name"], "amount": amt, "price": price, "cost": cost}
             if dry:
-                logger.info("[wine-buy][dry] compraria %d vinho @%d a %s (%s) → %s (%d ouro)",
-                            amt, price, offer["jugadorAComprar"], offer["ciudadDestino"], city["name"], cost)
+                logger.info(lm("wine_buy_dry", amount=int(amt), price=int(price), seller=offer["jugadorAComprar"],
+                               seller_city=offer["ciudadDestino"], city=city["name"], cost=int(cost)))
             else:
                 if not first:
                     time.sleep(random.randint(8, 20))
@@ -1019,7 +1018,7 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
                 try:
                     buy(recorder, city, offer, amt, ships, ship_cap)
                 except Exception:
-                    logger.error("[wine-buy] compra recusada/erro", exc_info=True)
+                    logger.error(lm("wine_buy_refused"), exc_info=True)
                     continue
                 # buy() returns nothing: "bought", the status and the alert used to count the
                 # purchase even when the offer had gone. Only count what the game confirms.
@@ -1027,12 +1026,13 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
                     recorder, lambda: getGold(session, city)[0], gold_now, cost)
                 if not ok:
                     failed += 1
-                    logger.warning("[wine-buy] compra NÃO confirmada: %d vinho @%d a %s (%s) — %s",
-                                   amt, price, offer["jugadorAComprar"], offer["ciudadDestino"], why)
+                    logger.warning(lm("wine_buy_unconfirmed", amount=int(amt), price=int(price),
+                                      seller=offer["jugadorAComprar"],
+                                      seller_city=offer["ciudadDestino"], reason=why))
                     continue
                 ships -= ships_to_use
-                logger.info("[wine-buy] comprei %d vinho @%d a %s (%s) → %s (%d ouro)",
-                            amt, price, offer["jugadorAComprar"], offer["ciudadDestino"], city["name"], cost)
+                logger.info(lm("wine_buy_bought", amount=int(amt), price=int(price), seller=offer["jugadorAComprar"],
+                               seller_city=offer["ciudadDestino"], city=city["name"], cost=int(cost)))
             buys.append(rec)
             budget    -= cost
             spent     += cost
@@ -1050,8 +1050,9 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
                             "gold": gold, "goldFloor": gold_floor, "note": note,
                             "critical": critical, "buys": buys[:20], "topCities": detail[:8],
                             "failedBuys": failed})
-    logger.info("[wine-buy] %s: %d vinho por %d ouro (défice %d, preço médio %s)",
-                "dry-run" if dry else "comprado", bought, spent, deficit, avg)
+    logger.info(lm("wine_buy_summary",
+                   label=lm("wine_buy_label_dry") if dry else lm("wine_buy_label_bought"),
+                   amount=int(bought), gold=int(spent), deficit=int(deficit), avg=avg))
     try:
         import telegram_notifier as _tg
         _tg.clear_wine_buy_blocked()       # got past both brakes → re-arm their alerts

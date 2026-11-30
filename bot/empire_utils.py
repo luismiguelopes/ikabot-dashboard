@@ -415,6 +415,18 @@ _LM = {
         "en": "[config] espionage_settings migration failed",
         "pt": "[config] migração de espionage_settings falhou",
     },
+    "config_garrison_threshold_migrated": {
+        "en": "[config] espionage_settings: garrisonThresholds (legacy) → garrisonThresholdTotal={total}",
+        "pt": "[config] espionage_settings: garrisonThresholds (legado) → garrisonThresholdTotal={total}",
+    },
+    "requests_hour_summary": {
+        "en": "[requests] {hour}h: {total} game requests (GET {get}, POST {post}, +~{tokens} token GET) — {detail}",
+        "pt": "[pedidos] {hour}h: {total} pedidos ao jogo (GET {get}, POST {post}, +~{tokens} GET de token) — {detail}",
+    },
+    "requests_no_detail": {
+        "en": "no detail",
+        "pt": "sem detalhe",
+    },
     "downtime_window_recorded": {
         "en": "[downtime] offline window of {mins} min recorded (timeouts will discount it)",
         "pt": "[downtime] janela offline de {mins} min registada (timeouts vão descontá-la)",
@@ -427,6 +439,14 @@ _LM = {
     "espionage_safehouse_no_html": {
         "en": "[espionage] safehouse {city}: no HTML in changeView (types: {types})",
         "pt": "[espionage] safehouse {city}: sem HTML no changeView (tipos: {types})",
+    },
+    "espionage_safehouse_counts_missing": {
+        "en": "[espionage] safehouse {city}: inDefense/deployed missing. Relevant text: {snippet}",
+        "pt": "[espionage] safehouse {city}: faltam inDefense/deployed. Texto relevante: {snippet}",
+    },
+    "espionage_snippet_none": {
+        "en": "(none)",
+        "pt": "(nenhum)",
     },
     "espionage_active_unknown_status": {
         "en": "[espionage] active: spyinfo block with unknown status — skipping",
@@ -613,6 +633,151 @@ _LM = {
         "en": "      -> [warning] {n} consecutive failed attempts for {building}. Removing from the queue.",
         "pt": "      -> [aviso] {n} tentativas falhadas consecutivas para {building}. A remover da fila.",
     },
+    # ── scheduled transports (transport_manager) ──
+    "transport_queue_read_failed": {
+        "en": "[transport] reading the queue failed",
+        "pt": "[transport] leitura da fila falhou",
+    },
+    "transport_paused": {
+        "en": "[pause] paused — transport queue skipped",
+        "pt": "[pause] em pausa — fila de transportes ignorada",
+    },
+    "transport_db_unavailable": {
+        "en": "[transport] db_manager unavailable",
+        "pt": "[transport] db_manager indisponível",
+    },
+    "transport_sending": {
+        "en": "[transport] sending {origin} → {dest}: {resources} ({ships} {kind})",
+        "pt": "[transport] a enviar {origin} → {dest}: {resources} ({ships} {kind})",
+    },
+    "transport_kind_freighters": {
+        "en": "freighters",
+        "pt": "cargueiros",
+    },
+    "transport_kind_ships": {
+        "en": "ships",
+        "pt": "navios",
+    },
+    "transport_sent": {
+        "en": "[transport] transport sent → {dest}",
+        "pt": "[transport] transporte enviado → {dest}",
+    },
+    "transport_dropped": {
+        "en": "[transport] failed {n} times ({error}) → removed from the queue",
+        "pt": "[transport] falhou {n} vezes ({error}) → removido da fila",
+    },
+    "transport_retry": {
+        "en": "[transport] failed ({error}) — attempt {n}/3, next in {mins} min",
+        "pt": "[transport] falhou ({error}) — tentativa {n}/3, nova em {mins} min",
+    },
+    "transport_failure_record_failed": {
+        "en": "[transport] could not record the failure: {error}",
+        "pt": "[transport] não foi possível registar a falha: {error}",
+    },
+    # ── consolidation (transport_manager) ──
+    "consolidate_dest_not_found": {
+        "en": "[consolidate] destination city {city_id} not found",
+        "pt": "[consolidate] cidade destino {city_id} não encontrada",
+    },
+    "consolidate_dest_no_island": {
+        "en": "[consolidate] destination {city} has no islandId — waiting for the empire cycle",
+        "pt": "[consolidate] destino {city} sem islandId — aguarda ciclo do império",
+    },
+    "consolidate_ships_unavailable": {
+        "en": "[consolidate] could not get ships — skipping",
+        "pt": "[consolidate] não foi possível obter navios — a saltar",
+    },
+    "consolidate_refused": {
+        "en": "[consolidate] shipment from {city} ({kind}) refused by the server",
+        "pt": "[consolidate] envio de {city} ({kind}) recusado pelo servidor",
+    },
+    "consolidate_sent": {
+        "en": "[consolidate] {src} → {dest}: {resources} ({ships} {kind})",
+        "pt": "[consolidate] {src} → {dest}: {resources} ({ships} {kind})",
+    },
+    "consolidate_nothing_sent": {
+        "en": "[consolidate] there was surplus but nothing left (no ships?) — retrying in {mins} min",
+        "pt": "[consolidate] havia excedente mas nada saiu (sem navios?) — nova tentativa em {mins} min",
+    },
+    "consolidate_round_done": {
+        "en": "[consolidate] round done → {dest}: {summary}",
+        "pt": "[consolidate] ronda concluída → {dest}: {summary}",
+    },
+    # ── wine balancer (transport_manager) ──
+    "wine_ships_unavailable": {
+        "en": "[wine] could not get ships — skipping",
+        "pt": "[wine] não foi possível obter navios — a saltar",
+    },
+    "wine_sent": {
+        "en": "[wine] {src} → {dest}: {amount} wine ({ships} ships, runway {hours}h)",
+        "pt": "[wine] {src} → {dest}: {amount} vinho ({ships} navios, runway {hours}h)",
+    },
+    "wine_refused": {
+        "en": "[wine] shipment {src} → {dest} refused",
+        "pt": "[wine] envio de {src} → {dest} recusado",
+    },
+    # ── wine buyer (transport_manager) ──
+    "wine_buy_status_write_failed": {
+        "en": "[wine-buy] failed to write status",
+        "pt": "[wine-buy] falha a escrever status",
+    },
+    "wine_buy_no_market": {
+        "en": "[wine-buy] no city with a trading post — skipping",
+        "pt": "[wine-buy] nenhuma cidade com entreposto — a saltar",
+    },
+    "wine_buy_gold_floor": {
+        "en": "[wine-buy] gold ({gold}) at/below the floor ({floor}) — skipping",
+        "pt": "[wine-buy] ouro ({gold}) no/abaixo do piso ({floor}) — a saltar",
+    },
+    "wine_buy_ships_unavailable": {
+        "en": "[wine-buy] could not get ships — skipping",
+        "pt": "[wine-buy] não foi possível obter navios — a saltar",
+    },
+    "wine_buy_critical": {
+        "en": "[wine-buy] critical wine shortage — also using the ships reserved for the farm",
+        "pt": "[wine-buy] ruptura crítica de vinho — a usar também os navios reservados ao farm",
+    },
+    "wine_buy_no_free_ships": {
+        "en": "[wine-buy] no free ships (reserved for the farm) — skipping",
+        "pt": "[wine-buy] sem navios livres (reservados p/ farm) — a saltar",
+    },
+    "wine_buy_offers_failed": {
+        "en": "[wine-buy] failed to get offers in {city}",
+        "pt": "[wine-buy] falha a obter ofertas em {city}",
+    },
+    "wine_buy_dry": {
+        "en": "[wine-buy][dry] would buy {amount} wine @{price} from {seller} ({seller_city}) → {city} ({cost} gold)",
+        "pt": "[wine-buy][dry] compraria {amount} vinho @{price} a {seller} ({seller_city}) → {city} ({cost} ouro)",
+    },
+    "wine_buy_refused": {
+        "en": "[wine-buy] purchase refused/error",
+        "pt": "[wine-buy] compra recusada/erro",
+    },
+    "wine_buy_unconfirmed": {
+        "en": "[wine-buy] purchase NOT confirmed: {amount} wine @{price} from {seller} ({seller_city}) — {reason}",
+        "pt": "[wine-buy] compra NÃO confirmada: {amount} vinho @{price} a {seller} ({seller_city}) — {reason}",
+    },
+    "wine_buy_bought": {
+        "en": "[wine-buy] bought {amount} wine @{price} from {seller} ({seller_city}) → {city} ({cost} gold)",
+        "pt": "[wine-buy] comprei {amount} vinho @{price} a {seller} ({seller_city}) → {city} ({cost} ouro)",
+    },
+    "wine_buy_summary": {
+        "en": "[wine-buy] {label}: {amount} wine for {gold} gold (deficit {deficit}, average price {avg})",
+        "pt": "[wine-buy] {label}: {amount} vinho por {gold} ouro (défice {deficit}, preço médio {avg})",
+    },
+    "wine_buy_label_dry": {
+        "en": "dry-run",
+        "pt": "dry-run",
+    },
+    "wine_buy_label_bought": {
+        "en": "bought",
+        "pt": "comprado",
+    },
+    # ── database (db_manager) ──
+    "db_marks_migrated": {
+        "en": "[db] player_marks.json merged into the database ({added} new marks, {updated} updated) and retired",
+        "pt": "[db] player_marks.json fundido na base de dados ({added} marcas novas, {updated} actualizadas) e retirado",
+    },
     "queue_paused": {
         "en": "[pause] paused — build queue skipped",
         "pt": "[pause] em pausa — fila de construção ignorada",
@@ -798,10 +963,10 @@ def load_request_stats():
 
 def _summarise_hour(hour_key, st):
     kinds = sorted((st.get("kinds") or {}).items(), key=lambda kv: -kv[1])[:5]
-    return ("[pedidos] %sh: %d pedidos ao jogo (GET %d, POST %d, +~%d GET de token) — %s"
-            % (hour_key[-2:], st.get("get", 0) + st.get("post", 0), st.get("get", 0),
-               st.get("post", 0), st.get("post", 0),
-               ", ".join("%s %d" % kv for kv in kinds) or "sem detalhe"))
+    return lm("requests_hour_summary", hour=hour_key[-2:],
+              total=int(st.get("get", 0) + st.get("post", 0)), get=int(st.get("get", 0)),
+              post=int(st.get("post", 0)), tokens=int(st.get("post", 0)),
+              detail=", ".join("%s %d" % kv for kv in kinds) or lm("requests_no_detail"))
 
 
 # ── Central anti-detection throttle (P5.3) ──────────────────────────────────────
@@ -958,8 +1123,8 @@ def migrate_legacy_configs():
         data["garrisonThresholdTotal"] = total or 50000
     try:
         atomic_write_json(path, data, indent=2)
-        logger.info("[config] espionage_settings: garrisonThresholds (legado) → "
-                    "garrisonThresholdTotal=%d", data["garrisonThresholdTotal"])
+        logger.info(lm("config_garrison_threshold_migrated",
+                       total=int(data["garrisonThresholdTotal"])))
     except Exception:
         logger.warning(lm("config_espionage_migration_failed"), exc_info=True)
 

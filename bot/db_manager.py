@@ -1154,9 +1154,12 @@ def _migrate_marks():
         pass
     try:
         import logging
+        # Lazy import: db_manager is also mounted in the GUI container, which has no
+        # empire_utils. There the import fails and nothing is logged, as before (the
+        # "ikabot" logger has no handlers in the GUI).
+        from empire_utils import lm
         logging.getLogger("ikabot").info(
-            "[db] player_marks.json fundido na base de dados (%d marcas novas, %d actualizadas) "
-            "e retirado", added, updated)
+            lm("db_marks_migrated", added=int(added), updated=int(updated)))
     except Exception:
         pass
 

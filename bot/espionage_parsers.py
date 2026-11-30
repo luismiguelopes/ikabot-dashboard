@@ -97,8 +97,8 @@ def _parse_safehouse_page(html, city_name):
             seg.strip() for seg in re.split(r'[.!?\n]', text)
             if any(kw in seg.lower() for kw in keywords)
         )[:500]
-        logger.warning("[espionage] safehouse %s: faltam inDefense/deployed. Texto relevante: %s",
-                       city_name, snippet or "(nenhum)")
+        logger.warning(lm("espionage_safehouse_counts_missing", city=city_name,
+                          snippet=snippet or lm("espionage_snippet_none")))
 
     return counts
 
