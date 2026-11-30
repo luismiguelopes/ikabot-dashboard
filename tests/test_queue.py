@@ -248,6 +248,7 @@ def test_build_step_watchdog_disabled_is_a_noop():
 # ── Upgrade step: direct UpgradeExistingBuilding POST (#4) ───────────────────
 # The step used to call the stock expandBuilding, which waits for the building to finish and
 # tripped the 150 s watchdog on every successful start. It now posts the upgrade itself.
+import contextlib
 import json as _json
 import empire_utils as _eu
 
@@ -337,3 +338,31 @@ def test_upgrade_refused_counts_one_failure_and_logs_feedback(monkeypatch):
     assert item["failedAttempts"] == 1
     assert "Capital" not in data["inProgress"]
     assert any("Recursos insuficientes" in line for line in log.lines)
+
+
+def _hang(secs):
+    """A watchdog that always trips, standing in for a step that hangs past the cap."""
+    @contextlib.contextmanager
+    def _cm():
+        raise queue_processor._BuildStepTimeout()
+        yield
+    return _cm()
+
+
+def test_upgrade_timeout_counts_one_failure_and_keeps_the_item(monkeypatch):
+    monkeypatch.setattr(queue_processor, "_build_step_watchdog", _hang)
+    item = {"building": "Armazém", "targetLevel": 14, "failedAttempts": 0}
+    s = _Session([_city()])
+    data = _run_step(monkeypatch, item, s)
+    assert item["failedAttempts"] == 1
+    assert data["queues"]["Capital"] == [item]
+    assert s.posts == []
+
+
+def test_upgrade_fifth_timeout_in_a_row_drops_the_item(monkeypatch):
+    # Before #36 the timeout branch added a failure without checking the limit
+    monkeypatch.setattr(queue_processor, "_build_step_watchdog", _hang)
+    item = {"building": "Armazém", "targetLevel": 14, "failedAttempts": 4}
+    data = _run_step(monkeypatch, item, _Session([_city()]))
+    assert item["failedAttempts"] == 5
+    assert data["queues"]["Capital"] == []
