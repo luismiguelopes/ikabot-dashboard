@@ -4,6 +4,8 @@
 2. Every literal `lm("key", ...)` call in bot/ names an existing key and passes its placeholders.
 3. No `logger.*` call in bot/ has hardcoded Portuguese text, except in the modules still
    listed in `PENDING_MODULES` — that list shrinks with each PR and is empty when #14 closes.
+   This is a heuristic over literal text in the call: a message built elsewhere and logged from
+   a variable (like `_summarise_hour`) is not seen, so review such helpers by hand.
 """
 import ast
 import pathlib
@@ -20,10 +22,8 @@ BOT_DIR = pathlib.Path(__file__).resolve().parent.parent / "bot"
 # the test fails if a listed module no longer has Portuguese log text.
 PENDING_MODULES = {
     "attack_manager.py",
-    "db_manager.py",
     "espionage_manager.py",
     "farm_manager.py",
-    "transport_manager.py",
 }
 
 _LOG_METHODS = {"debug", "info", "warning", "error", "exception", "critical", "log"}
@@ -34,7 +34,11 @@ _PORTUGUESE = re.compile(
     r"|\b(?:nao|sem|com|para|de|da|das|dos|em|ao|aos|nas|nos|uma|falhou|falha|cidades?|navios"
     r"|espi[oõ]es|actualizar|ignorad[oa]s?|erro|tentativas?|recursos|vinho|ouro|ataque|alvo"
     r"|pedidos?|enviad[oa]|ficheiro|relat[oó]rio|ciclo|pausa|horas|activ[oa]s?|tropas?|frotas?"
-    r"|saque|regressos?|novos?|chega|aviso)(?:\(s\))?\b",
+    r"|saque|regressos?|novos?|chega|aviso|vezes|removid[oa]|destino|ronda|piso|cargueiros"
+    r"|comprei|compraria|treinaria)(?:\(s\))?\b"
+    # "a" + infinitive, the Portuguese progressive ("a enviar", "a saltar"), without accents
+    r"|\ba (?:enviar|saltar|usar|manter|tentar|aguardar|remover|relan[cç]ar|ac?tualizar|dormir"
+    r"|esperar|ignorar|processar|correr|ler|gravar|obter|registar|continuar)\b",
     re.IGNORECASE,
 )
 
@@ -84,9 +88,8 @@ def _portuguese_log_lines(path):
     for node in ast.walk(tree):
         if not _is_logger_call(node):
             continue
-        is_log = isinstance(node.func, ast.Attribute) and node.func.attr == "log"
-        message = node.args[1] if is_log and len(node.args) > 1 else node.args[0]
-        text = " ".join(_literal_text(message))
+        # The message and its arguments: "navios" passed as a %s value is log text too.
+        text = " ".join(t for arg in node.args for t in _literal_text(arg))
         if _PORTUGUESE.search(text):
             hits.append(f"{path.name}:{node.lineno}: {text[:100]!r}")
     return hits
