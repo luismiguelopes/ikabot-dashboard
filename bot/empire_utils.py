@@ -313,6 +313,10 @@ _LM = {
         "en": "[build] {city}: POST response: {resp}",
         "pt": "[build] {city}: resposta POST: {resp}",
     },
+    "queue_game_feedback": {
+        "en": "[build] {city}: game replied: {text}",
+        "pt": "[build] {city}: o jogo respondeu: {text}",
+    },
     "queue_step_timeout": {
         "en": "[build] {city}: upgrade step exceeded {secs}s watchdog (worker was blocking) — abandoning this cycle, will retry.",
         "pt": "[build] {city}: passo de upgrade passou o watchdog de {secs}s (worker bloqueado) — a abandonar este ciclo, tenta de novo.",

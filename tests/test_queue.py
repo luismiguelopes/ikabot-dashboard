@@ -33,7 +33,6 @@ sys.modules["ikabot.helpers.getJson"].getIsland  = lambda html: {}
 sys.modules["ikabot.helpers.naval"].getAvailableShips      = lambda s: 10
 sys.modules["ikabot.helpers.naval"].getAvailableFreighters = lambda s: 0
 sys.modules["ikabot.helpers.pedirInfo"].getShipCapacity    = lambda s: (5000, 25000)
-sys.modules["ikabot.function.constructionList"].expandBuilding     = lambda *a, **k: None
 sys.modules["ikabot.function.constructionList"].getCostsReducers   = lambda *a: [0]*5
 sys.modules["ikabot.function.constructionList"].checkhash          = lambda x: "wood"
 sys.modules["ikabot.function.constructionList"].getResourcesNeeded = lambda *a: None
@@ -244,3 +243,97 @@ def test_build_step_watchdog_disabled_is_a_noop():
     with _build_step_watchdog(0):  # disabled → never arms the alarm
         pass
     assert signal.getsignal(signal.SIGALRM) is prev
+
+
+# ── Upgrade step: direct UpgradeExistingBuilding POST (#4) ───────────────────
+# The step used to call the stock expandBuilding, which waits for the building to finish and
+# tripped the 150 s watchdog on every successful start. It now posts the upgrade itself.
+import json as _json
+import empire_utils as _eu
+
+
+def _city(busy=False, completed=0):
+    # city["position"] is indexed by the building position: the warehouse sits at slot 3
+    empty = [{"name": "", "building": "buildingGround", "position": i, "level": 0, "isBusy": False}
+             for i in range(3)]
+    return {"cityName": "Capital", "freeCitizens": 50, "position": empty + [
+        {"name": "Armazém", "building": "warehouse", "position": 3, "level": 12,
+         "canUpgrade": True, "isMaxLevel": False, "isBusy": busy, "completed": completed},
+    ]}
+
+
+class _Session:
+    def __init__(self, cities, post_resp=""):
+        self.cities, self.post_resp, self.posts = list(cities), post_resp, []
+
+    def get(self, url, *a, **k):
+        return self.cities.pop(0)
+
+    def post(self, *a, params=None, **k):
+        self.posts.append(params)
+        return self.post_resp
+
+
+class _Log:
+    """Collects what the step logs. The module logger may not propagate to caplog
+    (it depends on how the ikabot package configured it), so the tests read this instead."""
+    def __init__(self):
+        self.lines = []
+
+    def _add(self, msg, *args, **kwargs):
+        self.lines.append(msg % args if args else msg)
+
+    debug = info = warning = error = _add
+
+
+def _run_step(monkeypatch, item, session, log=None):
+    data = {"enabled": True, "queues": {"Capital": [item]}, "inProgress": {}, "transportErrors": {}}
+    saved = {}
+    monkeypatch.setattr(queue_processor, "_load_queue", lambda: data)
+    monkeypatch.setattr(queue_processor, "_save_queue", lambda d: saved.update(d))
+    monkeypatch.setattr(queue_processor, "getCity", lambda html: html)
+    monkeypatch.setattr(queue_processor, "_in_active_hours", lambda: True)
+    monkeypatch.setattr(queue_processor, "_needs_transport_for_buffer", lambda *a: False)
+    monkeypatch.setattr(queue_processor.time, "sleep", lambda s: None)
+    monkeypatch.setattr(_eu, "is_paused", lambda: False)
+    monkeypatch.setattr(queue_processor, "logger", log or _Log())
+    queue_processor.process_building_queue(session, ["101"], {"101": {"name": "Capital"}})
+    return data
+
+
+def test_upgrade_start_records_in_progress_same_cycle(monkeypatch):
+    item = {"building": "Armazém", "targetLevel": 14, "failedAttempts": 0}
+    s = _Session([_city(), _city(busy=True, completed=1700000000)])
+    log = _Log()
+    data = _run_step(monkeypatch, item, s, log)
+    ip = data["inProgress"]["Capital"]
+    assert ip["fromLevel"] == 12 and ip["toLevel"] == 13 and ip["eta"] == 1700000000
+    assert item["failedAttempts"] == 0
+    started = _eu.lm("queue_started", city="Capital", building="Armazém", from_lv=12, to_lv=13)
+    assert started in log.lines
+
+
+def test_upgrade_post_params_use_the_placeholder(monkeypatch):
+    s = _Session([_city(), _city(busy=True)])
+    _run_step(monkeypatch, {"building": "Armazém", "targetLevel": 14}, s)
+    assert s.posts == [{
+        "action": "UpgradeExistingBuilding", "actionRequest": "TEST", "cityId": "101",
+        "position": 3, "level": 12, "currentCityId": "101", "backgroundView": "city",
+        "templateView": "warehouse", "ajax": 1,
+    }]
+
+
+def test_upgrade_start_resets_previous_failures(monkeypatch):
+    item = {"building": "Armazém", "targetLevel": 14, "failedAttempts": 3}
+    _run_step(monkeypatch, item, _Session([_city(), _city(busy=True)]))
+    assert item["failedAttempts"] == 0
+
+
+def test_upgrade_refused_counts_one_failure_and_logs_feedback(monkeypatch):
+    item = {"building": "Armazém", "targetLevel": 14, "failedAttempts": 0}
+    resp = _json.dumps([["provideFeedback", [{"type": 11, "text": "Recursos insuficientes"}]]])
+    log = _Log()
+    data = _run_step(monkeypatch, item, _Session([_city(), _city(busy=False)], post_resp=resp), log)
+    assert item["failedAttempts"] == 1
+    assert "Capital" not in data["inProgress"]
+    assert any("Recursos insuficientes" in line for line in log.lines)
