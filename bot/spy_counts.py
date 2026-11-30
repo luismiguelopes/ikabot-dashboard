@@ -15,7 +15,7 @@ the missions store and safehouse sync.
 import json
 import os
 
-from empire_utils import LOGS_DIR, logger
+from empire_utils import LOGS_DIR, lm, logger
 from empire_utils import atomic_write_json
 from espionage_parsers import _parse_safehouse_page
 
@@ -52,7 +52,7 @@ def _fetch_city_spy_counts(session, city_id, city_name, position):
         resp = session.get(url)
         resp_data = json.loads(resp, strict=False)
     except Exception as e:
-        logger.error("[espionage] GET safehouse %s falhou: %s", city_name, e)
+        logger.error(lm("espionage_safehouse_get_failed", city=city_name, error=e))
         return None, ""
 
     # changeView[1][1] contains the full safehouse building HTML with spy stats
@@ -65,8 +65,8 @@ def _fetch_city_spy_counts(session, city_id, city_name, position):
             break
 
     if not html_content:
-        logger.warning("[espionage] safehouse %s: sem HTML no changeView (tipos: %s)",
-                       city_name, [e[0] if isinstance(e, list) else e for e in resp_data[:6]])
+        logger.warning(lm("espionage_safehouse_no_html", city=city_name,
+                          types=[e[0] if isinstance(e, list) else e for e in resp_data[:6]]))
         return None, ""
 
     counts = _parse_safehouse_page(html_content, city_name)

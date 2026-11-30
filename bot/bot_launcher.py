@@ -121,7 +121,7 @@ def _supervise(session, config, empireFunction, holder):
     container (~36 min, and it dropped `docker attach`). Here we join the dead worker and
     fork a fresh one within seconds. The container healthcheck/autoheal stays as the
     backstop for the case this can't cover (PID 1 itself wedging)."""
-    from empire_utils import logger
+    from empire_utils import lm, logger
     backoff_idx = 0
     spawn_time = time.time()
     while True:
@@ -133,8 +133,8 @@ def _supervise(session, config, empireFunction, holder):
             backoff_idx = 0
         wait = _RESPAWN_BACKOFFS[min(backoff_idx, len(_RESPAWN_BACKOFFS) - 1)]
         try:
-            logger.error("[supervisor] worker empireFunction terminou (code=%s, uptime=%ds) — a relançar em %ds"
-                         % (holder[0].exitcode, int(uptime), wait))
+            logger.error(lm("supervisor_worker_exited", code=holder[0].exitcode,
+                            uptime=int(uptime), wait=wait))
         except Exception:
             pass
         if _shutting_down.wait(wait):
@@ -144,7 +144,7 @@ def _supervise(session, config, empireFunction, holder):
             spawn_time = time.time()
             backoff_idx += 1
             try:
-                logger.info("[supervisor] worker empireFunction relançado (pid=%s)" % holder[0].pid)
+                logger.info(lm("supervisor_worker_respawned", pid=holder[0].pid))
             except Exception:
                 pass
         except Exception:

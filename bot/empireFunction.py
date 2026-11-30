@@ -253,7 +253,8 @@ def empireFunction(session, event, stdin_fd, predetermined_input):
                 logger.error(lm("worker_fatal_exit", reason=type(exc).__name__))
             except Exception:
                 try:
-                    logger.error("[worker] saída fatal (%s) — sessão rodada/encerramento; empireFunction a terminar."
+                    # Plain fallback for when lm() itself fails: it must not depend on lm().
+                    logger.error("[worker] fatal exit (%s) — session rotated/shutdown; empireFunction terminating."
                                  % type(exc).__name__)
                 except Exception:
                     pass

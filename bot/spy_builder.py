@@ -25,7 +25,7 @@ import os
 import random
 import time
 
-from empire_utils import LOGS_DIR, logger
+from empire_utils import LOGS_DIR, lm, logger
 import settings_registry
 from empire_utils import atomic_write_json
 
@@ -196,7 +196,7 @@ def process_spy_builder(session, in_active_hours=True, now=None, force_preview=F
     data = _load_json(_SPY_COUNTS_PATH, {})
     age_min = (now - int(data.get("lastUpdated", 0) or 0)) / 60
     if age_min > int(settings["maxCountsAgeMinutes"]) and not force_preview:
-        logger.info("[spy-build] contagens dos espiões com %dmin — a saltar", age_min)
+        logger.info(lm("spy_build_counts_stale", age=int(age_min)))
         return
 
     dry = bool(settings["dryRun"]) or force_preview
@@ -211,19 +211,19 @@ def process_spy_builder(session, in_active_hours=True, now=None, force_preview=F
     done, failed = [], []
     for i, o in enumerate(orders):
         if dry:
-            logger.info("[spy-build][dry] treinaria %d espião(ões) em %s (%d ouro, %d cristal)",
-                        o["amount"], o["name"], o["gold"], o["crystal"])
+            logger.info(lm("spy_build_dry", n=o["amount"], city=o["name"],
+                           gold=o["gold"], crystal=o["crystal"]))
             done.append(o)
             continue
         if i:
             time.sleep(random.randint(10, 25))
         ok, reason = _order_spies(session, o)
         if ok:
-            logger.info("[spy-build] %d espião(ões) em treino em %s (%d ouro, %d cristal)",
-                        o["amount"], o["name"], o["gold"], o["crystal"])
+            logger.info(lm("spy_build_ordered", n=o["amount"], city=o["name"],
+                           gold=o["gold"], crystal=o["crystal"]))
             done.append(o)
         else:
-            logger.warning("[spy-build] treino recusado em %s: %s", o["name"], reason)
+            logger.warning(lm("spy_build_refused", city=o["name"], reason=reason))
             failed.append(dict(o, reason=reason))
 
     _write_status({"dryRun": dry, "preview": force_preview, "countsAgeMinutes": int(age_min),

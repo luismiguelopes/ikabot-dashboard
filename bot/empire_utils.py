@@ -397,6 +397,104 @@ _LM = {
         "en": "[sleep] Outside active hours ({start}h–{end}h). Sleeping {mins} min (night interval).",
         "pt": "[sleep] Fora das horas activas ({start}h–{end}h). A dormir {mins} min (intervalo nocturno).",
     },
+    # ── supervisor (bot_launcher) ──
+    "supervisor_worker_exited": {
+        "en": "[supervisor] worker empireFunction exited (code={code}, uptime={uptime}s) — respawning in {wait}s",
+        "pt": "[supervisor] worker empireFunction terminou (code={code}, uptime={uptime}s) — a relançar em {wait}s",
+    },
+    "supervisor_worker_respawned": {
+        "en": "[supervisor] worker empireFunction respawned (pid={pid})",
+        "pt": "[supervisor] worker empireFunction relançado (pid={pid})",
+    },
+    # ── subsystems, config, downtime (empire_utils) ──
+    "subsystem_failed": {
+        "en": "[{subsystem}] failed",
+        "pt": "[{subsystem}] falhou",
+    },
+    "config_espionage_migration_failed": {
+        "en": "[config] espionage_settings migration failed",
+        "pt": "[config] migração de espionage_settings falhou",
+    },
+    "downtime_window_recorded": {
+        "en": "[downtime] offline window of {mins} min recorded (timeouts will discount it)",
+        "pt": "[downtime] janela offline de {mins} min registada (timeouts vão descontá-la)",
+    },
+    # ── espionage: safehouse counts and parsers (spy_counts, espionage_parsers) ──
+    "espionage_safehouse_get_failed": {
+        "en": "[espionage] GET safehouse {city} failed: {error}",
+        "pt": "[espionage] GET safehouse {city} falhou: {error}",
+    },
+    "espionage_safehouse_no_html": {
+        "en": "[espionage] safehouse {city}: no HTML in changeView (types: {types})",
+        "pt": "[espionage] safehouse {city}: sem HTML no changeView (tipos: {types})",
+    },
+    "espionage_active_unknown_status": {
+        "en": "[espionage] active: spyinfo block with unknown status — skipping",
+        "pt": "[espionage] activa: bloco spyinfo com status desconhecido — a saltar",
+    },
+    "espionage_active_no_city": {
+        "en": "[espionage] active: block without cityId/coords — skipping",
+        "pt": "[espionage] activa: bloco sem cityId/coords — a saltar",
+    },
+    "espionage_active_found": {
+        "en": "[espionage] active: {state} x={x} y={y} cityId={city_id} countdown={countdown}",
+        "pt": "[espionage] activa: {state} x={x} y={y} cityId={city_id} countdown={countdown}",
+    },
+    "espionage_active_count": {
+        "en": "[espionage] {n} active spy(ies) detected in the safehouse",
+        "pt": "[espionage] {n} espião(ões) activo(s) detectado(s) no safehouse",
+    },
+    "espionage_reports_none": {
+        "en": "[espionage] _parse_reports_from_html: no reports found in the HTML",
+        "pt": "[espionage] _parse_reports_from_html: nenhum relatório encontrado no HTML",
+    },
+    "espionage_reports_found": {
+        "en": "[espionage] _parse_reports_from_html: {n} report(s) found",
+        "pt": "[espionage] _parse_reports_from_html: {n} relatório(s) encontrado(s)",
+    },
+    # ── spy training (spy_builder) ──
+    "spy_build_counts_stale": {
+        "en": "[spy-build] spy counts are {age}min old — skipping",
+        "pt": "[spy-build] contagens dos espiões com {age}min — a saltar",
+    },
+    "spy_build_dry": {
+        "en": "[spy-build][dry] would train {n} spy(ies) in {city} ({gold} gold, {crystal} crystal)",
+        "pt": "[spy-build][dry] treinaria {n} espião(ões) em {city} ({gold} ouro, {crystal} cristal)",
+    },
+    "spy_build_ordered": {
+        "en": "[spy-build] {n} spy(ies) in training in {city} ({gold} gold, {crystal} crystal)",
+        "pt": "[spy-build] {n} espião(ões) em treino em {city} ({gold} ouro, {crystal} cristal)",
+    },
+    "spy_build_refused": {
+        "en": "[spy-build] training refused in {city}: {reason}",
+        "pt": "[spy-build] treino recusado em {city}: {reason}",
+    },
+    # ── building costs (costs_collector) ──
+    "costs_table_unreadable": {
+        "en": "[costs] cost table for {building} unreadable",
+        "pt": "[costs] tabela de custos de {building} ilegível",
+    },
+    "costs_no_city_read": {
+        "en": "[costs] no city read — previous costs kept",
+        "pt": "[costs] nenhuma cidade lida — custos anteriores mantidos",
+    },
+    "costs_not_updated": {
+        "en": "[costs] {city}: costs not updated this cycle — previous ones kept",
+        "pt": "[costs] {city}: custos não actualizados neste ciclo — mantidos os anteriores",
+    },
+    # ── world scan and watchlist (scan_collector) ──
+    "scan_write_failed": {
+        "en": "[scan] writing world_scan.json failed",
+        "pt": "[scan] escrita do world_scan.json falhou",
+    },
+    "watchlist_write_failed": {
+        "en": "[watchlist] failed to save world_scan.json",
+        "pt": "[watchlist] falha ao gravar world_scan.json",
+    },
+    "watchlist_rescanned": {
+        "en": "[watchlist] {n} target island(s) rescanned",
+        "pt": "[watchlist] {n} ilha(s) de alvos re-escaneada(s)",
+    },
 }
 
 
@@ -501,7 +599,7 @@ def health_guard(subsystem, swallow=True):
     except (SystemExit, KeyboardInterrupt):
         raise
     except Exception as exc:
-        logger.warning("[%s] falhou", subsystem, exc_info=True)
+        logger.warning(lm("subsystem_failed", subsystem=subsystem), exc_info=True)
         record_failure(subsystem, f"{type(exc).__name__}: {exc}")
         if not swallow:
             raise
@@ -741,7 +839,7 @@ def migrate_legacy_configs():
         logger.info("[config] espionage_settings: garrisonThresholds (legado) → "
                     "garrisonThresholdTotal=%d", data["garrisonThresholdTotal"])
     except Exception:
-        logger.warning("[config] migração de espionage_settings falhou", exc_info=True)
+        logger.warning(lm("config_espionage_migration_failed"), exc_info=True)
 
 
 def validate_configs():
@@ -826,8 +924,7 @@ def record_startup_downtime():
         pass
     _dt_cache["windows"] = windows
     _dt_cache["ts"] = time.time()
-    logger.info("[downtime] janela offline de %d min registada (timeouts vão descontá-la)",
-                (now - prev) // 60)
+    logger.info(lm("downtime_window_recorded", mins=(now - prev) // 60))
 
 
 def active_elapsed(since_ts, now=None):

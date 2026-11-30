@@ -1,0 +1,132 @@
+"""Guards for the translated log messages (issue #14).
+
+1. Every `_LM` entry has `en` and `pt` text with the same placeholders.
+2. Every literal `lm("key", ...)` call in bot/ names an existing key and passes its placeholders.
+3. No `logger.*` call in bot/ has hardcoded Portuguese text, except in the modules still
+   listed in `PENDING_MODULES` — that list shrinks with each PR and is empty when #14 closes.
+"""
+import ast
+import pathlib
+import re
+import string
+
+import pytest
+
+from empire_utils import _LM
+
+BOT_DIR = pathlib.Path(__file__).resolve().parent.parent / "bot"
+
+# Modules whose log lines are not converted to lm() yet. Remove a module when it is converted;
+# the test fails if a listed module no longer has Portuguese log text.
+PENDING_MODULES = {
+    "attack_manager.py",
+    "db_manager.py",
+    "empire_collector.py",
+    "espionage_manager.py",
+    "farm_manager.py",
+    "queue_processor.py",
+    "transport_manager.py",
+}
+
+_LOG_METHODS = {"debug", "info", "warning", "error", "exception", "critical", "log"}
+
+# Portuguese accents, or common Portuguese words that do not occur in English log text.
+_PORTUGUESE = re.compile(
+    r"[áàâãéêíóôõúçÁÀÂÃÉÊÍÓÔÕÚÇ]"
+    r"|\b(?:nao|sem|com|para|de|da|das|dos|em|ao|aos|nas|nos|uma|falhou|falha|cidades?|navios"
+    r"|espi[oõ]es|actualizar|ignorad[oa]s?|erro|tentativas?|recursos|vinho|ouro|ataque|alvo"
+    r"|pedidos?|enviad[oa]|ficheiro|relat[oó]rio|ciclo|pausa|horas|activ[oa]s?)\b",
+    re.IGNORECASE,
+)
+
+
+def _placeholders(text):
+    return {field.split(".")[0].split("[")[0]
+            for _, field, _, _ in string.Formatter().parse(text) if field}
+
+
+def _bot_modules():
+    return sorted(BOT_DIR.glob("*.py"))
+
+
+def _is_lm_call(node):
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "lm"
+
+
+def _literal_text(node):
+    """String constants in a log message expression, skipping anything passed to lm()."""
+    if _is_lm_call(node):
+        return []
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value]
+    out = []
+    for child in ast.iter_child_nodes(node):
+        out.extend(_literal_text(child))
+    return out
+
+
+def _is_logger_call(node):
+    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and node.func.attr in _LOG_METHODS and node.args):
+        return False
+    owner = node.func.value
+    name = owner.id if isinstance(owner, ast.Name) else ast.unparse(owner)
+    return "log" in name.lower()
+
+
+def _portuguese_log_lines(path):
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    hits = []
+    for node in ast.walk(tree):
+        if not _is_logger_call(node):
+            continue
+        message = node.args[1] if node.func.attr == "log" and len(node.args) > 1 else node.args[0]
+        text = " ".join(_literal_text(message))
+        if _PORTUGUESE.search(text):
+            hits.append(f"{path.name}:{node.lineno}: {text[:100]!r}")
+    return hits
+
+
+@pytest.mark.parametrize("key", sorted(_LM))
+def test_lm_entry_has_en_and_pt_with_same_placeholders(key):
+    entry = _LM[key]
+    assert {"en", "pt"} <= set(entry), f"{key}: missing en or pt"
+    assert _placeholders(entry["en"]) == _placeholders(entry["pt"]), (
+        f"{key}: placeholders differ between en and pt")
+    for lang, text in entry.items():
+        assert "%s" not in text and "%d" not in text, f"{key}/{lang}: use {{name}}, not %s/%d"
+
+
+def test_lm_calls_use_known_keys_and_pass_placeholders():
+    problems = []
+    for path in _bot_modules():
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not (_is_lm_call(node) and node.args and isinstance(node.args[0], ast.Constant)):
+                continue
+            key = node.args[0].value
+            where = f"{path.name}:{node.lineno}"
+            if key not in _LM:
+                problems.append(f"{where}: unknown key {key!r}")
+                continue
+            if any(kw.arg is None for kw in node.keywords):   # **kwargs: can't check statically
+                continue
+            missing = _placeholders(_LM[key]["en"]) - {kw.arg for kw in node.keywords}
+            if missing:
+                problems.append(f"{where}: {key!r} missing {sorted(missing)}")
+    assert not problems, "\n".join(problems)
+
+
+def test_no_hardcoded_portuguese_log_text():
+    hits = []
+    for path in _bot_modules():
+        if path.name not in PENDING_MODULES:
+            hits.extend(_portuguese_log_lines(path))
+    assert not hits, "Route these log messages through lm():\n" + "\n".join(hits)
+
+
+@pytest.mark.parametrize("module", sorted(PENDING_MODULES))
+def test_pending_modules_still_need_converting(module):
+    path = BOT_DIR / module
+    assert path.exists(), f"{module} no longer exists: remove it from PENDING_MODULES"
+    assert _portuguese_log_lines(path), (
+        f"{module} has no Portuguese log text left: remove it from PENDING_MODULES")
