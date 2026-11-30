@@ -34,23 +34,6 @@ export function MundoPage({ onSelectIsland }: { onSelectIsland?: (preset: { resT
   const [recallMsg,            setRecallMsg]            = useState<string | null>(null)
   const [recallConfirm,        setRecallConfirm]        = useState(false)
 
-  useEffect(() => {
-    fetch('/api/own-cities').then(r => r.json()).then((d: OwnCity[]) => {
-      if (Array.isArray(d)) {
-        setOwnCities(d)
-        setSpyOriginCityId(prev => prev || (d.length > 0 ? String(d[0].cityId) : ''))
-      }
-    }).catch(() => {})
-    loadSpyCounts()
-    fetch('/api/world-scan/settings').then(r => r.json())
-      .then(d => {
-        if (d.enabled !== undefined) setWorldScanEnabled(d.enabled)
-        if (typeof d.radius === 'number') { setRadiusSaved(d.radius); setRadiusInput(String(d.radius)) }
-      }).catch(() => {})
-    fetch('/api/espionage/settings').then(r => r.json())
-      .then(d => { if (d.processingEnabled !== undefined) setSpyProcessingEnabled(d.processingEnabled) }).catch(() => {})
-  }, [])
-
   // Spy counts used to load once and never again (P13.40): they change when the bot reads the
   // espionage view (spy_counts.json) and when missions start or end (SQLite).
   const loadSpyCounts = useCallback(() => {
@@ -66,6 +49,23 @@ export function MundoPage({ onSelectIsland }: { onSelectIsland?: (preset: { resT
     }).catch(() => {})
   }, [])
   useLiveRefresh(loadSpyCounts, ['spy', 'db'], { minGapMs: 10000 })
+
+  useEffect(() => {
+    fetch('/api/own-cities').then(r => r.json()).then((d: OwnCity[]) => {
+      if (Array.isArray(d)) {
+        setOwnCities(d)
+        setSpyOriginCityId(prev => prev || (d.length > 0 ? String(d[0].cityId) : ''))
+      }
+    }).catch(() => {})
+    loadSpyCounts()
+    fetch('/api/world-scan/settings').then(r => r.json())
+      .then(d => {
+        if (d.enabled !== undefined) setWorldScanEnabled(d.enabled)
+        if (typeof d.radius === 'number') { setRadiusSaved(d.radius); setRadiusInput(String(d.radius)) }
+      }).catch(() => {})
+    fetch('/api/espionage/settings').then(r => r.json())
+      .then(d => { if (d.processingEnabled !== undefined) setSpyProcessingEnabled(d.processingEnabled) }).catch(() => {})
+  }, [loadSpyCounts])
 
   const handleSpyCityChange = useCallback((cityId: string) => {
     setSpyOriginCityId(cityId)

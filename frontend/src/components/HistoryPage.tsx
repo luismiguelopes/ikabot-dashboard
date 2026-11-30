@@ -34,8 +34,10 @@ export function HistoryPage({ data }: Props) {
       .then(r => r.json())
       .then(d => { if (current) setHistory(Array.isArray(d) ? d : []) })
       .catch(() => { if (current) setHistory([]) })
-    if (city && metric !== 'resources' && metric !== 'wine_timer') setMetric('resources')
-    if (!city && (metric === 'wine_timer')) setMetric('gold')
+    // functional update: reading `metric` here would refetch the history on every metric click
+    setMetric(m => city
+      ? (m === 'resources' || m === 'wine_timer' ? m : 'resources')
+      : (m === 'wine_timer' ? 'gold' : m))
     return () => { current = false }
   }, [city])
 
