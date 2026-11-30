@@ -280,11 +280,9 @@ export function BuildingQueueTab({ data }: { data: ApiData | null }) {
       .sort((a, b) => a.name.localeCompare(b.name))
   }, [selCity, empireData])
 
-  useEffect(() => {
-    const defaults: Record<string, number> = {}
-    buildingsInCity.forEach(b => { defaults[b.name] = b.level + 1 })
-    setTargetLevels(defaults)
-  }, [selCity])
+  // Only levels the user typed are stored; the default (current level + 1) is worked out from
+  // the live level, so it stays valid after a building finishes an upgrade.
+  useEffect(() => { setTargetLevels({}) }, [selCity])
 
   const queues          = queue?.queues          || {}
   const inProgress      = queue?.inProgress      || {}
@@ -299,7 +297,8 @@ export function BuildingQueueTab({ data }: { data: ApiData | null }) {
     (queues[city]?.length || 0) + (inProgress[city] ? 1 : 0)
 
   const handleAdd = (buildingName: string) => {
-    const targetLevel = targetLevels[buildingName]
+    const building    = buildingsInCity.find(b => b.name === buildingName)
+    const targetLevel = targetLevels[buildingName] ?? (building ? building.level + 1 : 0)
     if (!selCity || !targetLevel) return
     fetch('/api/building-queue/add', {
       method: 'POST',

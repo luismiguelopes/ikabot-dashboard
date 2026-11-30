@@ -132,7 +132,7 @@ export function DispatchPanel() {
     fetch('/api/own-cities').then(r => r.json()).then((data: OwnCity[]) => {
       if (!Array.isArray(data)) return
       setOwnCities(data)
-      if (data.length > 0 && !originCityName) setOriginCityName(data[0].name)
+      if (data.length > 0) setOriginCityName(prev => prev || data[0].name)
     }).catch(() => {})
 
     fetch('/api/world-scan').then(r => r.json()).then((data: any) => {
@@ -143,9 +143,9 @@ export function DispatchPanel() {
     fetch('/api/farm/army').then(r => r.json()).then((d: any) => setRaidCap(d?.lootCapInUse ?? null)).catch(() => {})
 
     loadLive()
-  }, [originCityName, loadLive])
+  }, [loadLive])
 
-  useEffect(() => { loadAll() }, [])
+  useEffect(() => { loadAll() }, [loadAll])
   useLiveRefresh(loadLive, ['db', 'empire', 'military'], { minGapMs: 10000 })
 
   // ── Derived: units for selected city + mission type ─────────────────────────
