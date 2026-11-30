@@ -82,8 +82,8 @@ def _alert_incoming_attacks(hostiles, time_now):
                                    h.get("troops", 0), h.get("fleets", 0))
         except Exception:
             pass
-        logger.warning("⚠️ [alert] ataque a chegar: %s → %s em ~%dmin",
-                       h["origin"], h["destination"], eta_mins)
+        logger.warning(lm("alert_attack_incoming", origin=h["origin"],
+                          destination=h["destination"], mins=int(eta_mins)))
     if changed or seen:
         try:
             atomic_write_json(_ATTACK_ALERTS_PATH, seen)
@@ -236,35 +236,34 @@ def _collect_movements(session, city_id):
                     if is_new:
                         new_count += 1
                         coords = _target_coords(lr["fromCity"], lr.get("islandId", ""))
-                        logger.info("💰 [loot] %s (%s)%s → %s: %s = %d, chega às %s",
-                                    lr["fromCity"], lr["fromPlayer"],
-                                    " [%s:%s]" % coords if coords else "",
-                                    lr["toCity"],
-                                    {k: v for k, v in zip(materials_names_english, lr["resources"]) if v},
-                                    sum(lr["resources"]),
-                                    time.strftime("%H:%M", time.localtime(lr["ts"])))
+                        logger.info(lm("loot_returned", city=lr["fromCity"], player=lr["fromPlayer"],
+                                       coords=" [%s:%s]" % coords if coords else "",
+                                       to=lr["toCity"],
+                                       resources={k: v for k, v in zip(materials_names_english, lr["resources"]) if v},
+                                       total=int(sum(lr["resources"])),
+                                       at=time.strftime("%H:%M", time.localtime(lr["ts"]))))
                         if _settings.get("returnEnabled", True):
                             try:
                                 from telegram_notifier import notify_returned_loot
                                 notify_returned_loot(lr["fromCity"], lr["fromPlayer"], lr["toCity"],
                                                      lr["resources"], coords, lr["ts"])
                             except Exception:
-                                logger.warning("[loot] falha a enviar alerta Telegram", exc_info=True)
+                                logger.warning(lm("loot_alert_failed"), exc_info=True)
                 # Every movements refresh re-sees in-flight returns; only new ones are news.
                 (logger.info if new_count else logger.debug)(
-                    "💰 [loot] %d regresso(s) com saque (%d novo(s))", len(loot_returns), new_count)
+                    lm("loot_returns_summary", n=len(loot_returns), new=new_count))
             except Exception:
-                logger.warning("[loot] falha ao registar saque", exc_info=True)
+                logger.warning(lm("loot_log_failed"), exc_info=True)
 
         for er in empty_returns:
             try:
                 from db_manager import log_loot
                 if log_loot(er):
-                    logger.warning("[loot] %s (%s) → %s: pilhagem regressa VAZIA (ricochete ou "
-                                   "armazém vazio), chega às %s", er["fromCity"], er["fromPlayer"],
-                                   er["toCity"], time.strftime("%H:%M", time.localtime(er["ts"])))
+                    logger.warning(lm("loot_empty_return", city=er["fromCity"], player=er["fromPlayer"],
+                                      to=er["toCity"],
+                                      at=time.strftime("%H:%M", time.localtime(er["ts"]))))
             except Exception:
-                logger.warning("[loot] falha ao registar regresso vazio", exc_info=True)
+                logger.warning(lm("loot_empty_log_failed"), exc_info=True)
 
         # F6: alert on newly-seen incoming hostile movements
         if hostiles and _settings.get("incomingEnabled", True):
@@ -317,7 +316,7 @@ def _carry_over_failed_cities(failed_ids, own_cities_list, resources_data, empir
     for cid in failed_ids:
         prev = prev_cities.get(str(cid))
         if not prev:
-            logger.warning("[empire] cidade %s falhou e não há dados anteriores para manter", cid)
+            logger.warning(lm("empire_city_failed_no_previous", city=cid))
             continue
         name = prev.get("name", "")
         entry = dict(prev)
@@ -330,8 +329,8 @@ def _carry_over_failed_cities(failed_ids, own_cities_list, resources_data, empir
             empire_data[name] = prev_empire[name]
             building_names.update(k for k in prev_empire[name] if not k.startswith("_"))
         stale[name] = entry["staleSince"]
-        logger.warning("[empire] %s: leitura falhou neste ciclo — a manter os dados anteriores "
-                       "(de %s)", name, time.strftime('%d/%m %H:%M', time.localtime(entry["staleSince"])))
+        logger.warning(lm("empire_city_stale", city=name,
+                          since=time.strftime('%d/%m %H:%M', time.localtime(entry["staleSince"]))))
     return stale
 
 
@@ -582,16 +581,16 @@ def _collect_military_data(session):
                 pass
 
             result[city_name] = {"cityId": str(city_id), "troops": troops, "fleet": fleet}
-            logger.debug("[military] %s: %d tropa(s), %d frota(s)",
-                        city_name, len(troops), len(fleet))
+            logger.debug(lm("military_city_counts", city=city_name, troops=len(troops),
+                            fleets=len(fleet)))
         except Exception:
-            logger.warning("[military] erro %s", city_name, exc_info=True)
+            logger.warning(lm("military_city_error", city=city_name), exc_info=True)
 
     if result:
         try:
             atomic_write_json(military_path, {"lastUpdated": int(time.time()), "byCityName": result}, indent=2)
         except Exception:
-            logger.error("[military] erro ao escrever military.json", exc_info=True)
+            logger.error(lm("military_write_failed"), exc_info=True)
 
 
 def refresh_city_military(session, city_id, city_name):
@@ -610,7 +609,7 @@ def refresh_city_military(session, city_id, city_name):
         troops = _parse_unit_tab(html, "army")
         fleet  = _parse_unit_tab(html, "fleet")
     except Exception:
-        logger.warning("[military] refresh ao vivo de %s falhou", city_name, exc_info=True)
+        logger.warning(lm("military_live_refresh_failed", city=city_name), exc_info=True)
         return None
     entry = {"cityId": str(city_id), "troops": troops, "fleet": fleet}
     path = os.path.join(LOGS_DIR, "military.json")
@@ -624,8 +623,8 @@ def refresh_city_military(session, city_id, city_name):
         atomic_write_json(path, data, indent=2)
     except Exception:
         pass
-    logger.info("[military] %s (ao vivo): %d tropa(s), %d frota(s)",
-                city_name, len(troops), len(fleet))
+    logger.info(lm("military_live_counts", city=city_name, troops=len(troops),
+                   fleets=len(fleet)))
     return entry
 
 
@@ -668,7 +667,7 @@ def finalize_empire_cycle(session, ids, status_summary, formatted_empire, resour
     except Exception:
         # History lives in the database only (the history.jsonl fallback was last written
         # in May and nothing read it back once the database worked).
-        logger.error("[db] snapshot/histórico do império não ficou gravado", exc_info=True)
+        logger.error(lm("db_empire_snapshot_failed"), exc_info=True)
 
     _write_scan_status("done", "cities", 0, 0, "")
 

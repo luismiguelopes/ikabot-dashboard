@@ -495,6 +495,128 @@ _LM = {
         "en": "[watchlist] {n} target island(s) rescanned",
         "pt": "[watchlist] {n} ilha(s) de alvos re-escaneada(s)",
     },
+    # ── empire collector: alerts, loot, stale cities, military ──
+    "alert_attack_incoming": {
+        "en": "⚠️ [alert] incoming attack: {origin} → {destination} in ~{mins}min",
+        "pt": "⚠️ [alert] ataque a chegar: {origin} → {destination} em ~{mins}min",
+    },
+    "loot_returned": {
+        "en": "💰 [loot] {city} ({player}){coords} → {to}: {resources} = {total}, arrives at {at}",
+        "pt": "💰 [loot] {city} ({player}){coords} → {to}: {resources} = {total}, chega às {at}",
+    },
+    "loot_alert_failed": {
+        "en": "[loot] failed to send the Telegram alert",
+        "pt": "[loot] falha a enviar alerta Telegram",
+    },
+    "loot_returns_summary": {
+        "en": "💰 [loot] {n} return(s) with loot ({new} new)",
+        "pt": "💰 [loot] {n} regresso(s) com saque ({new} novo(s))",
+    },
+    "loot_log_failed": {
+        "en": "[loot] failed to record loot",
+        "pt": "[loot] falha ao registar saque",
+    },
+    "loot_empty_return": {
+        "en": "[loot] {city} ({player}) → {to}: plunder returns EMPTY (bounce or empty warehouse), arrives at {at}",
+        "pt": "[loot] {city} ({player}) → {to}: pilhagem regressa VAZIA (ricochete ou armazém vazio), chega às {at}",
+    },
+    "loot_empty_log_failed": {
+        "en": "[loot] failed to record empty return",
+        "pt": "[loot] falha ao registar regresso vazio",
+    },
+    "empire_city_failed_no_previous": {
+        "en": "[empire] city {city} failed and there is no previous data to keep",
+        "pt": "[empire] cidade {city} falhou e não há dados anteriores para manter",
+    },
+    "empire_city_stale": {
+        "en": "[empire] {city}: read failed this cycle — keeping the previous data (from {since})",
+        "pt": "[empire] {city}: leitura falhou neste ciclo — a manter os dados anteriores (de {since})",
+    },
+    "military_city_counts": {
+        "en": "[military] {city}: {troops} troop(s), {fleets} fleet(s)",
+        "pt": "[military] {city}: {troops} tropa(s), {fleets} frota(s)",
+    },
+    "military_city_error": {
+        "en": "[military] error {city}",
+        "pt": "[military] erro {city}",
+    },
+    "military_write_failed": {
+        "en": "[military] error writing military.json",
+        "pt": "[military] erro ao escrever military.json",
+    },
+    "military_live_refresh_failed": {
+        "en": "[military] live refresh of {city} failed",
+        "pt": "[military] refresh ao vivo de {city} falhou",
+    },
+    "military_live_counts": {
+        "en": "[military] {city} (live): {troops} troop(s), {fleets} fleet(s)",
+        "pt": "[military] {city} (ao vivo): {troops} tropa(s), {fleets} frota(s)",
+    },
+    "db_empire_snapshot_failed": {
+        "en": "[db] empire snapshot/history was not saved",
+        "pt": "[db] snapshot/histórico do império não ficou gravado",
+    },
+    # ── build queue and smart_sleep (queue_processor) ──
+    "queue_read_failed": {
+        "en": "[build] reading the build queue failed",
+        "pt": "[build] leitura da fila de construção falhou",
+    },
+    "smart_sleep_step_failed": {
+        "en": "[{subsystem}] smart_sleep step failed",
+        "pt": "[{subsystem}] passo do smart_sleep falhou",
+    },
+    "smart_sleep_due_check_failed": {
+        "en": "[{subsystem}] pending-work check failed",
+        "pt": "[{subsystem}] verificação de trabalho pendente falhou",
+    },
+    "force_military_done": {
+        "en": "[force] military update done (requested by the UI)",
+        "pt": "[força] actualização militar concluída (pedido pela UI)",
+    },
+    "force_military_failed": {
+        "en": "military refresh failed",
+        "pt": "military refresh falhou",
+    },
+    "force_costs_done": {
+        "en": "[force] building costs updated (requested by the UI)",
+        "pt": "[força] custos de edifícios actualizados (pedido pela UI)",
+    },
+    "force_costs_failed": {
+        "en": "costs refresh failed",
+        "pt": "costs refresh falhou",
+    },
+    "force_wine_buy_done": {
+        "en": "[force] wine-buy preview generated (requested by the UI)",
+        "pt": "[força] preview de compra de vinho gerado (pedido pela UI)",
+    },
+    "force_wine_buy_failed": {
+        "en": "wine-buy preview failed",
+        "pt": "wine-buy preview falhou",
+    },
+    "force_spy_build_done": {
+        "en": "[force] spy-training preview generated (requested by the UI)",
+        "pt": "[força] preview do treino de espiões gerado (pedido pela UI)",
+    },
+    "force_spy_build_failed": {
+        "en": "spy-build preview failed",
+        "pt": "spy-build preview falhou",
+    },
+    "force_import_reports_failed": {
+        "en": "import_existing_reports failed",
+        "pt": "import_existing_reports falhou",
+    },
+    "force_recall_unused_failed": {
+        "en": "mass recall failed",
+        "pt": "recall em massa falhou",
+    },
+    "queue_item_dropped": {
+        "en": "      -> [warning] {n} consecutive failed attempts for {building}. Removing from the queue.",
+        "pt": "      -> [aviso] {n} tentativas falhadas consecutivas para {building}. A remover da fila.",
+    },
+    "queue_paused": {
+        "en": "[pause] paused — build queue skipped",
+        "pt": "[pause] em pausa — fila de construção ignorada",
+    },
 }
 
 

@@ -80,7 +80,7 @@ def _load_queue():
         from db_manager import load_queue
         return load_queue()
     except Exception:
-        logger.warning("[build] leitura da fila de construção falhou", exc_info=True)
+        logger.warning(lm("queue_read_failed"), exc_info=True)
         # "_base" present → a later save merges (nothing to change) instead of treating this
         # empty placeholder as the whole queue and wiping the real one.
         return {"queues": {}, "inProgress": {}, "transportErrors": {}, "enabled": True,
@@ -186,7 +186,7 @@ def _run_step(subsystem, fn):
     except (SystemExit, KeyboardInterrupt):
         raise
     except Exception as exc:
-        logger.warning("[%s] passo do smart_sleep falhou", subsystem, exc_info=True)
+        logger.warning(lm("smart_sleep_step_failed", subsystem=subsystem), exc_info=True)
         try:
             record_failure(subsystem, "%s: %s" % (type(exc).__name__, exc))
         except Exception:
@@ -208,7 +208,7 @@ def _is_due(subsystem, check):
         last = _is_due._logged.get(subsystem, 0)
         if time.time() - last > 600:
             _is_due._logged[subsystem] = time.time()
-            logger.warning("[%s] verificação de trabalho pendente falhou", subsystem, exc_info=True)
+            logger.warning(lm("smart_sleep_due_check_failed", subsystem=subsystem), exc_info=True)
         return False
 
 
@@ -467,9 +467,9 @@ def smart_sleep(last_full_cycle_time, next_full_jitter, session=None):
             try:
                 from empire_collector import _collect_military_data
                 _collect_military_data(session)
-                logger.info("[força] actualização militar concluída (pedido pela UI)")
+                logger.info(lm("force_military_done"))
             except Exception:
-                logger.error("military refresh falhou", exc_info=True)
+                logger.error(lm("force_military_failed"), exc_info=True)
             continue
 
         # Manual building-costs refresh triggered by Flask UI. Costs otherwise only run
@@ -483,9 +483,9 @@ def smart_sleep(last_full_cycle_time, next_full_jitter, session=None):
                 if should_update_building_costs():   # removes the flag
                     _ids, _ = getIdsOfCities(session)
                     collect_building_costs(session, _ids)
-                    logger.info("[força] custos de edifícios actualizados (pedido pela UI)")
+                    logger.info(lm("force_costs_done"))
             except Exception:
-                logger.error("costs refresh falhou", exc_info=True)
+                logger.error(lm("force_costs_failed"), exc_info=True)
             continue
 
         # Wine-buy preview (dry-run) triggered by Flask UI — runs even when disabled
@@ -497,9 +497,9 @@ def smart_sleep(last_full_cycle_time, next_full_jitter, session=None):
             try:
                 from transport_manager import process_wine_buyer
                 process_wine_buyer(session, in_active_hours=True, force_preview=True)
-                logger.info("[força] preview de compra de vinho gerado (pedido pela UI)")
+                logger.info(lm("force_wine_buy_done"))
             except Exception:
-                logger.error("wine-buy preview falhou", exc_info=True)
+                logger.error(lm("force_wine_buy_failed"), exc_info=True)
             continue
 
         # Spy-training preview (F14) — plans from cached files only, no game request
@@ -512,9 +512,9 @@ def smart_sleep(last_full_cycle_time, next_full_jitter, session=None):
             try:
                 from spy_builder import process_spy_builder
                 process_spy_builder(session, force_preview=True)
-                logger.info("[força] preview do treino de espiões gerado (pedido pela UI)")
+                logger.info(lm("force_spy_build_done"))
             except Exception:
-                logger.error("spy-build preview falhou", exc_info=True)
+                logger.error(lm("force_spy_build_failed"), exc_info=True)
             continue
 
         # Import existing safehouse reports triggered by Flask UI
@@ -527,7 +527,7 @@ def smart_sleep(last_full_cycle_time, next_full_jitter, session=None):
                 from espionage_manager import import_existing_reports
                 import_existing_reports(session)
             except Exception:
-                logger.error("import_existing_reports falhou", exc_info=True)
+                logger.error(lm("force_import_reports_failed"), exc_info=True)
             continue
 
         # Mass recall of unused stationed spies triggered by Flask UI. Gated on active
@@ -540,7 +540,7 @@ def smart_sleep(last_full_cycle_time, next_full_jitter, session=None):
                     process_recall_unused_flag(session)
                     continue
             except Exception:
-                logger.error("recall em massa falhou", exc_info=True)
+                logger.error(lm("force_recall_unused_failed"), exc_info=True)
 
         # Pending spy dispatch or recalls queued by the Flask UI — process immediately.
         # has_due_recalls: recalls waiting for a spaced retry must not skip the sleep.
@@ -1019,8 +1019,7 @@ def _count_failed_attempt(items, item, city_name):
     """One more failed start for the head item; after 5 in a row it leaves the queue."""
     item["failedAttempts"] = item.get("failedAttempts", 0) + 1
     if item["failedAttempts"] >= 5:
-        logger.warning("      -> [aviso] %d tentativas falhadas consecutivas para %s. A remover da fila.",
-                       item["failedAttempts"], item["building"])
+        logger.warning(lm("queue_item_dropped", n=item["failedAttempts"], building=item["building"]))
         items.pop(0)
         try:
             from telegram_notifier import notify_queue_item_dropped
@@ -1033,7 +1032,7 @@ def process_building_queue(session, ids, cities):
     """Process one queue cycle. Returns True if any transport was dispatched."""
     from empire_utils import is_paused
     if is_paused():
-        logger.info("[pause] em pausa — fila de construção ignorada")
+        logger.info(lm("queue_paused"))
         return False
     logger.debug(lm("queue_cycle_start", ts=time.strftime('%H:%M:%S')))
     data = _load_queue()
