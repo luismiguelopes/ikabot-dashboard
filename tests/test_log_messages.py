@@ -21,10 +21,8 @@ BOT_DIR = pathlib.Path(__file__).resolve().parent.parent / "bot"
 PENDING_MODULES = {
     "attack_manager.py",
     "db_manager.py",
-    "empire_collector.py",
     "espionage_manager.py",
     "farm_manager.py",
-    "queue_processor.py",
     "transport_manager.py",
 }
 
@@ -35,7 +33,8 @@ _PORTUGUESE = re.compile(
     r"[áàâãéêíóôõúçÁÀÂÃÉÊÍÓÔÕÚÇ]"
     r"|\b(?:nao|sem|com|para|de|da|das|dos|em|ao|aos|nas|nos|uma|falhou|falha|cidades?|navios"
     r"|espi[oõ]es|actualizar|ignorad[oa]s?|erro|tentativas?|recursos|vinho|ouro|ataque|alvo"
-    r"|pedidos?|enviad[oa]|ficheiro|relat[oó]rio|ciclo|pausa|horas|activ[oa]s?)\b",
+    r"|pedidos?|enviad[oa]|ficheiro|relat[oó]rio|ciclo|pausa|horas|activ[oa]s?|tropas?|frotas?"
+    r"|saque|regressos?|novos?|chega|aviso)(?:\(s\))?\b",
     re.IGNORECASE,
 )
 
@@ -65,13 +64,18 @@ def _literal_text(node):
     return out
 
 
-def _is_logger_call(node):
-    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-            and node.func.attr in _LOG_METHODS and node.args):
+def _is_logger_method(func):
+    if isinstance(func, ast.IfExp):   # (logger.info if new else logger.debug)(...)
+        return _is_logger_method(func.body) and _is_logger_method(func.orelse)
+    if not (isinstance(func, ast.Attribute) and func.attr in _LOG_METHODS):
         return False
-    owner = node.func.value
+    owner = func.value
     name = owner.id if isinstance(owner, ast.Name) else ast.unparse(owner)
     return "log" in name.lower()
+
+
+def _is_logger_call(node):
+    return isinstance(node, ast.Call) and bool(node.args) and _is_logger_method(node.func)
 
 
 def _portuguese_log_lines(path):
@@ -80,7 +84,8 @@ def _portuguese_log_lines(path):
     for node in ast.walk(tree):
         if not _is_logger_call(node):
             continue
-        message = node.args[1] if node.func.attr == "log" and len(node.args) > 1 else node.args[0]
+        is_log = isinstance(node.func, ast.Attribute) and node.func.attr == "log"
+        message = node.args[1] if is_log and len(node.args) > 1 else node.args[0]
         text = " ".join(_literal_text(message))
         if _PORTUGUESE.search(text):
             hits.append(f"{path.name}:{node.lineno}: {text[:100]!r}")

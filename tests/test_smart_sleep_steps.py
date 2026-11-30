@@ -64,7 +64,8 @@ def test_broken_due_check_means_no_work_but_is_reported(monkeypatch, caplog):
             assert qp._is_due("farm", lambda: 1 / 0) is False      # second one is throttled
         finally:
             eu.logger.removeHandler(caplog.handler)
-    assert sum("verificação" in r.getMessage() for r in caplog.records) == 1
+    expected = eu.lm("smart_sleep_due_check_failed", subsystem="farm")
+    assert sum(r.getMessage() == expected for r in caplog.records) == 1
     assert qp._is_due("farm", lambda: True) is True
 
 
