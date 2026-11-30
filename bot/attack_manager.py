@@ -17,7 +17,7 @@ import random
 import time
 import unicodedata
 
-from empire_utils import LOGS_DIR, logger, save_capture
+from empire_utils import LOGS_DIR, lm, logger, save_capture
 from empire_utils import atomic_write_json
 
 OWN_CITIES_PATH = os.path.join(LOGS_DIR, "own_cities.json")
@@ -34,7 +34,7 @@ def _attack_queue_items():
         from db_manager import queue_items
         return queue_items(ATTACK_QUEUE)
     except Exception:
-        logger.error("[attack] leitura da fila falhou", exc_info=True)
+        logger.error(lm("attack_queue_read_failed"), exc_info=True)
         return []
 
 
@@ -117,7 +117,7 @@ def _fetch_form_raw(session, ikabot_config, view, origin_id, target_id):
         time.sleep(random.randint(2, 5))
         return raw or ""
     except Exception as e:
-        logger.warning("[attack] fetch form view=%s falhou: %s", view, e)
+        logger.warning(lm("attack_form_fetch_failed", view=view, error=e))
         return ""
 
 
@@ -173,11 +173,10 @@ def _fetch_plunder_form(session, ikabot_config, origin_id, target_id):
             upkeep[m.group(1)] = m.group(2)
         fn_m = re.search(r'name=\\"function\\"[^>]*value=\\"(\w+)\\"', raw)
         function = fn_m.group(1) if fn_m else None
-        logger.info("[attack] plunder form: %d tipo(s) de unidade, function=%s",
-                    len(upkeep), function)
+        logger.info(lm("attack_plunder_form", n=len(upkeep), function=function))
         return upkeep, function
     except Exception as e:
-        logger.warning("[attack] _fetch_plunder_form falhou: %s", e)
+        logger.warning(lm("attack_plunder_form_failed", error=e))
         return {}, None
 
 
@@ -203,10 +202,10 @@ def _fetch_deployment_upkeep(session, ikabot_config, origin_id, target_id, deplo
             raw
         ):
             upkeep[m.group(1)] = m.group(2)
-        logger.info("[attack] deployment form: %d tipo(s) de unidade com upkeep", len(upkeep))
+        logger.info(lm("attack_deployment_form", n=len(upkeep)))
         return upkeep
     except Exception:
-        logger.warning("[attack] falha ao obter deployment form — a continuar sem upkeep", exc_info=True)
+        logger.warning(lm("attack_deployment_form_failed"), exc_info=True)
         return {}
 
 
@@ -248,12 +247,12 @@ def _parse_attack_feedback(resp, function, ikabot_config):
                 return True
             texts = [fb.get("text", "") for fb in fb_list if isinstance(fb, dict)]
             _last_feedback_text = " | ".join(t for t in texts if t) or f"types={types}"
-            logger.warning("[attack] %s recusado types=%s — %s", function, types,
-                           _last_feedback_text)
+            logger.warning(lm("attack_refused", function=function, types=types,
+                              feedback=_last_feedback_text))
             save_capture("attack_rejected.json", resp)
             return False
     _last_feedback_text = "sem provideFeedback na resposta"
-    logger.warning("[attack] %s sem provideFeedback — raw: %.400s", function, resp)
+    logger.warning(lm("attack_no_feedback", function=function, raw=str(resp)[:400]))
     return False
 
 
@@ -283,7 +282,7 @@ def _log_attack_attempt(item, ok, source=None):
             "error":        None if ok else (_last_feedback_text or "dispatch falhou"),
         })
     except Exception:
-        logger.warning("[attack] registo no attack_log falhou", exc_info=True)
+        logger.warning(lm("attack_log_write_failed"), exc_info=True)
 
 
 def _available_trade_ships(session=None):
@@ -331,11 +330,11 @@ def _cap_to_available_ships(requested, session=None, reserve=0):
     capped = min(requested, usable)
     if capped < requested:
         if reserve:
-            logger.info("[attack] transporters limitados a %d (pedidos %d, livres %d, "
-                        "reservados %d)", capped, requested, available, int(reserve))
+            logger.info(lm("attack_transporters_capped_reserve", capped=int(capped),
+                           requested=int(requested), free=int(available), reserved=int(reserve)))
         else:
-            logger.info("[attack] transporters limitados a %d (pedidos %d, livres %d)",
-                        capped, requested, available)
+            logger.info(lm("attack_transporters_capped", capped=int(capped),
+                           requested=int(requested), free=int(available)))
     return capped
 
 
@@ -360,15 +359,14 @@ def _send_army_plunder(session, origin_id, target_id, island_id, units, transpor
     capped = _cap_to_available_ships(transporters, session, reserve=wine_reserve)
     if int(transporters) > 0 and capped <= 0:
         if wine_reserve:
-            logger.info("[attack] pilhagem adiada — navios reservados (vinho ou vaga com "
-                        "bloqueio já a caminho)")
+            logger.info(lm("attack_plunder_deferred_reserved"))
         else:
-            logger.info("[attack] pilhagem adiada — 0 navios livres (a regressar)")
+            logger.info(lm("attack_plunder_deferred_no_ships"))
         return _DEFER
     if int(min_transporters or 0) > 0 and capped < int(min_transporters):
         # P13.8: not worth an army round trip for a fraction of the ships the wave was sized for
-        logger.info("[attack] pilhagem adiada — %d navios livres, a vaga precisa de pelo menos %d "
-                    "(pedidos %d)", capped, int(min_transporters), int(transporters))
+        logger.info(lm("attack_plunder_deferred_min", free=int(capped), min=int(min_transporters),
+                       requested=int(transporters)))
         return _DEFER
 
     _change_to_origin_city(session, ikabot_config, origin_id)
@@ -402,8 +400,8 @@ def _send_army_plunder(session, origin_id, target_id, island_id, units, transpor
     for uid, cnt in units_api.items():
         params[f"cargo_army_{uid}"] = cnt
 
-    logger.info("[attack] %s %s → %s: %d unidade(s), transporter=%d",
-                function, origin_id, target_id, sum(units_api.values()), capped)
+    logger.info(lm("attack_army_sending", function=function, origin=origin_id, target=target_id,
+                   units=int(sum(units_api.values())), transporters=int(capped)))
     try:
         resp = session.post(params=params)
         return _parse_attack_feedback(resp, function, ikabot_config)
@@ -431,7 +429,7 @@ def _fetch_blockade_form(session, ikabot_config, origin_id, target_id):
             })
             time.sleep(random.randint(2, 5))
         except Exception as e:
-            logger.warning("[attack] _fetch_blockade_form(%s) falhou: %s", view, e)
+            logger.warning(lm("attack_blockade_form_failed", view=view, error=e))
             continue
 
         save_capture("blockade_form.json", raw)
@@ -442,15 +440,13 @@ def _fetch_blockade_form(session, ikabot_config, origin_id, target_id):
         fn = fn_m.group(1) if fn_m else None
 
         if upkeep or fn:
-            logger.info("[attack] blockade form (view=%s): %d tipo(s) de unidade, function=%s "
-                        "— ids do formulário: %s",
-                        view, len(upkeep), fn, sorted(upkeep.keys()))
+            logger.info(lm("attack_blockade_form", view=view, n=len(upkeep), function=fn,
+                           ids=sorted(upkeep.keys())))
             return upkeep, fn, view
 
         # Diagnostic: log the form's input names so the real API can be identified
         inputs = re.findall(r'name=\\"([^\\"]+)\\"', raw)[:40]
-        logger.info("[attack] blockade form (view=%s) sem campos esperados — inputs: %s",
-                    view, inputs)
+        logger.info(lm("attack_blockade_form_unexpected", view=view, inputs=inputs))
     return {}, None, "blockade"
 
 
@@ -492,13 +488,11 @@ def _send_fleet_blockade(session, origin_id, target_id, island_id, units):
     # mandatory upkeep field is missing and the server ignores those ships → 0 warships.
     requested = {uid: cnt for uid, cnt in units_api.items() if cnt > 0}
     missing = sorted(uid for uid in requested if uid not in upkeep_map)
-    logger.info("[attack] %s %s → %s: %d unidade(s) naval(is) | pedidos=%s | form=%s | "
-                "pedidos AUSENTES do form=%s",
-                function, origin_id, target_id, sum(units_api.values()),
-                requested, sorted(upkeep_map.keys()), missing or "nenhum")
+    logger.info(lm("attack_fleet_sending", function=function, origin=origin_id, target=target_id,
+                   units=int(sum(units_api.values())), requested=requested,
+                   form=sorted(upkeep_map.keys()), missing=missing or lm("attack_none")))
     if missing:
-        logger.warning("[attack] bloqueio: ship id(s) %s não existem no formulário — "
-                       "serão ignorados pelo servidor (prov. mismatch de id vista↔missão)", missing)
+        logger.warning(lm("attack_blockade_ids_missing", missing=missing))
     try:
         resp = session.post(params=params)
         return _parse_attack_feedback(resp, function, ikabot_config)
@@ -560,12 +554,12 @@ def _send_deploy(session, origin_id, target_id, island_id, units, transporters, 
         # None of the requested units matched a form id → the POST would be rejected with
         # "no unit selected". Surface the id formats (like the blockade form probe) instead of
         # a silent failure, and bail so it retries/diagnoses rather than sending an empty army.
-        logger.warning("[attack] deploy: nenhuma unidade pedida bate com o formulário — "
-                       "form ids=%s, pedidos=%s", list(upkeep_map.keys()), list(units.keys()))
+        logger.warning(lm("attack_deploy_no_match", form=list(upkeep_map.keys()),
+                          requested=list(units.keys())))
         return False
 
-    logger.info("[attack] %s %s → %s: %d unidade(s)",
-                function, origin_id, target_id, placed)
+    logger.info(lm("attack_deploy_sending", function=function, origin=origin_id, target=target_id,
+                   units=int(placed)))
     try:
         resp = session.post(params=params)
         return _parse_attack_feedback(resp, function, ikabot_config)
@@ -583,15 +577,14 @@ def _dispatch_attack(session, item):
     target_type  = item.get("targetType", "enemy")
 
     if target_type == "own":
-        logger.info("[attack] a estacionar %s → cidade própria %s",
-                    mission_type, item.get("targetCityName"))
+        logger.info(lm("attack_stationing", mission=mission_type, city=item.get("targetCityName")))
         return _send_deploy(session, origin_id, item["targetCityId"],
                             item["islandId"], item.get("units", {}),
                             item.get("transporters", 0), mission_type)
 
     if mission_type == "army":
-        logger.info("[attack] a despachar army → %s (%s)",
-                    item.get("targetCityName"), item.get("targetPlayerName"))
+        logger.info(lm("attack_dispatching_army", city=item.get("targetCityName"),
+                       player=item.get("targetPlayerName")))
         # P11.10: farm raids (flagged respectWineReserve) yield trade ships to wine logistics
         # when a city is low on autonomy; manual UI attacks are unflagged and take priority.
         # #32: they also leave alone the ships promised to other waves whose blockade has left.
@@ -603,8 +596,8 @@ def _dispatch_attack(session, item):
                                   item.get("transporters", 0), wine_reserve=wine_reserve,
                                   min_transporters=item.get("minTransporters", 0))
 
-    logger.info("[attack] a despachar fleet → %s (%s)",
-                item.get("targetCityName"), item.get("targetPlayerName"))
+    logger.info(lm("attack_dispatching_fleet", city=item.get("targetCityName"),
+                   player=item.get("targetPlayerName")))
     return _send_fleet_blockade(session, origin_id, item["targetCityId"],
                                 item["islandId"], item.get("units", {}))
 
@@ -642,8 +635,7 @@ def _blockade_lacks_trade_ships(session, fleet_item):
         return False
     available = _available_trade_ships(session)
     if available is None:
-        logger.warning("[attack] %s: navios livres desconhecidos — o bloqueio segue sem "
-                       "confirmar os navios da vaga de tropas", fleet_item.get("targetCityName"))
+        logger.warning(lm("attack_blockade_ships_unknown", city=fleet_item.get("targetCityName")))
         return False
     reserved = wave_ship_reserve()
     if army.get("respectWineReserve"):
@@ -651,17 +643,15 @@ def _blockade_lacks_trade_ships(session, fleet_item):
     usable = max(0, available - reserved)
     if usable >= needed:
         return False
-    logger.info("[attack] %s: bloqueio retido — as tropas precisam de %d navios de comércio e "
-                "só há %d utilizáveis (%d livres, %d reservados); as duas vagas esperam juntas",
-                fleet_item.get("targetCityName"), needed, usable, available, reserved)
+    logger.info(lm("attack_blockade_held", city=fleet_item.get("targetCityName"), needed=int(needed),
+                   usable=int(usable), free=int(available), reserved=int(reserved)))
     return True
 
 
 def _notify_wasted_blockade(item, deferrals):
     """The troops of a blockade that already left were dropped: the warships sailed for nothing."""
-    logger.warning("[attack] %s (%s): bloqueio DESPERDIÇADO — as tropas foram adiadas %d vezes "
-                   "sem navios de comércio e saíram da fila", item.get("targetCityName"),
-                   item.get("targetPlayerName"), deferrals)
+    logger.warning(lm("attack_blockade_wasted", city=item.get("targetCityName"),
+                      player=item.get("targetPlayerName"), n=int(deferrals)))
     try:
         from telegram_notifier import notify_blockade_wasted
         notify_blockade_wasted(item.get("targetCityName", "?"), item.get("targetPlayerName", "?"),
@@ -682,9 +672,8 @@ def _cancel_orphan_wave(item, queue_remove):
     Sending the troops alone into a port that needed a blockade is a guaranteed bounce, so
     the wave is cancelled and the farm target released to scout again."""
     queue_remove(ATTACK_QUEUE, [item.get("id")])
-    logger.warning("[attack] %s (%s): o bloqueio desta vaga nunca saiu — tropas CANCELADAS "
-                   "(não seguem sem bloqueio)", item.get("targetPlayerName"),
-                   item.get("targetCityName"))
+    logger.warning(lm("attack_orphan_wave_cancelled", player=item.get("targetPlayerName"),
+                      city=item.get("targetCityName")))
     try:
         from telegram_notifier import notify_attack_failed
         notify_attack_failed(item.get("targetCityName", "?"), item.get("targetPlayerName", "?"), 0)
@@ -699,7 +688,7 @@ def _cancel_orphan_wave(item, queue_remove):
                 "next_run_at": int(time.time()) + random.randint(5, 15) * 60,
                 "total_raids": max(0, int(t.get("total_raids", 0) or 0) - 1)})
     except Exception:
-        logger.warning("[attack] libertar o alvo do farm após cancelar a vaga falhou", exc_info=True)
+        logger.warning(lm("attack_release_farm_target_failed"), exc_info=True)
 
 
 def _release_wave_after_fleet(fleet_item, queue_add):
@@ -715,8 +704,8 @@ def _release_wave_after_fleet(fleet_item, queue_add):
         lead = int(it.get("fleetLead", 0) or 0)
         after = max(now, now + fleet_travel + lead - troop_travel)
         queue_add(ATTACK_QUEUE, dict(it, waitsForFleet="", fleetSentAt=now, dispatchAfter=after))
-        logger.info("[attack] bloqueio a caminho de %s — tropas libertadas, saem em %dmin",
-                    it.get("targetCityName"), max(0, (after - now) // 60))
+        logger.info(lm("attack_troops_released", city=it.get("targetCityName"),
+                       mins=int(max(0, (after - now) // 60))))
         if fleet_travel > 0 and it.get("source") == "farm":
             _retime_enemy_return(it.get("targetCityId"), now + fleet_travel)
 
@@ -733,7 +722,7 @@ def _retime_enemy_return(target_city_id, landed_at):
         disperse = max(1, int(t.get("disperse_min", 240) or 240))
         farm_update(str(target_city_id), {"enemy_return_at": int(landed_at) + disperse * 60})
     except Exception:
-        logger.warning("[attack] re-temporizar o regresso da frota inimiga falhou", exc_info=True)
+        logger.warning(lm("attack_retime_failed"), exc_info=True)
 
 
 def _skip_farm_target_vacation(target_city_id):
@@ -746,8 +735,8 @@ def _skip_farm_target_vacation(target_city_id):
             farm_update(str(target_city_id), {"state": "IDLE",
                         "next_run_at": int(time.time()) + 24 * 3600,
                         "next_action": "spy"})
-            logger.warning("[farm] %s: jogador de férias — alvo saltado 24h, fila avança",
-                           t.get("target_city_name", target_city_id))
+            logger.warning(lm("attack_farm_target_vacation",
+                              city=t.get("target_city_name", target_city_id)))
     except Exception:
         pass
 
@@ -760,7 +749,7 @@ def process_attack_queue(session, in_active_hours=True):
         return
     from empire_utils import is_paused
     if is_paused():
-        logger.info("[pause] em pausa — fila de ataques ignorada")
+        logger.info(lm("attack_paused"))
         return
 
     pending = _attack_queue_items()
@@ -770,7 +759,7 @@ def process_attack_queue(session, in_active_hours=True):
     try:
         from db_manager import queue_add, queue_remove
     except Exception:
-        logger.error("[attack] db_manager indisponível — fila não processada", exc_info=True)
+        logger.error(lm("attack_db_unavailable"), exc_info=True)
         return
 
     dispatched = 0
@@ -791,7 +780,7 @@ def process_attack_queue(session, in_active_hours=True):
 
         if dispatched > 0:
             delay = random.randint(30, 90)
-            logger.info("[attack] aguardar %ds antes do próximo ataque", delay)
+            logger.info(lm("attack_wait_before_next", secs=int(delay)))
             time.sleep(delay)
 
         # Clear the last rejection text first: a dispatch that fails WITHOUT game feedback
@@ -812,8 +801,8 @@ def process_attack_queue(session, in_active_hours=True):
             deferrals = item.get("deferrals", 0) + 1
             if deferrals > 12:
                 queue_remove(ATTACK_QUEUE, [item.get("id")])
-                logger.warning("[attack] %s adiado %d vezes (sem navios) — removido da fila",
-                               item.get("targetPlayerName"), deferrals)
+                logger.warning(lm("attack_deferred_dropped", player=item.get("targetPlayerName"),
+                                  n=int(deferrals)))
                 if item.get("missionType") == "army" and item.get("fleetSentAt"):
                     _notify_wasted_blockade(item, deferrals)
                 else:
@@ -826,8 +815,8 @@ def process_attack_queue(session, in_active_hours=True):
                 wait_min = random.randint(5, 15)
                 queue_add(ATTACK_QUEUE, dict(item, deferrals=deferrals,
                           dispatchAfter=int(time.time()) + wait_min * 60))
-                logger.info("[attack] %s adiado (sem navios) — nova tentativa em %d min",
-                            item.get("targetPlayerName"), wait_min)
+                logger.info(lm("attack_deferred_retry", player=item.get("targetPlayerName"),
+                               mins=int(wait_min)))
             continue
 
         _log_attack_attempt(item, ok)
@@ -836,8 +825,8 @@ def process_attack_queue(session, in_active_hours=True):
             if item.get("missionType") == "fleet":
                 released.add(item.get("id"))
                 _release_wave_after_fleet(item, queue_add)
-            logger.info("⚔️ [attack] ataque despachado → %s (%s)",
-                        item.get("targetPlayerName"), item.get("targetCityName"))
+            logger.info(lm("attack_dispatched", player=item.get("targetPlayerName"),
+                           city=item.get("targetCityName")))
             try:
                 from telegram_notifier import notify_attack_dispatched
                 notify_attack_dispatched(item.get("originCityName", "?"),
@@ -852,13 +841,11 @@ def process_attack_queue(session, in_active_hours=True):
             if vacation or retries >= 3:
                 queue_remove(ATTACK_QUEUE, [item.get("id")])
                 if vacation:
-                    logger.warning("[attack] %s está de férias — o jogo recusa ataques; "
-                                   "item removido sem novas tentativas",
-                                   item.get("targetPlayerName"))
+                    logger.warning(lm("attack_target_vacation", player=item.get("targetPlayerName")))
                     _skip_farm_target_vacation(item.get("targetCityId", ""))
                 else:
-                    logger.warning("[attack] dispatch falhou %d vezes para %s — removido da fila",
-                                   retries, item.get("targetPlayerName"))
+                    logger.warning(lm("attack_dispatch_dropped", n=int(retries),
+                                      player=item.get("targetPlayerName")))
                 try:
                     from telegram_notifier import notify_attack_failed
                     notify_attack_failed(item.get("targetCityName", "?"),
@@ -869,9 +856,8 @@ def process_attack_queue(session, in_active_hours=True):
                 retry_mins = random.randint(5, 15)
                 queue_add(ATTACK_QUEUE, dict(item, retries=retries,
                           dispatchAfter=int(time.time()) + retry_mins * 60))
-                logger.warning("[attack] dispatch falhou para %s (tentativa %d/3) — "
-                               "nova tentativa em %d min",
-                               item.get("targetPlayerName"), retries, retry_mins)
+                logger.warning(lm("attack_dispatch_retry", player=item.get("targetPlayerName"),
+                                  n=int(retries), mins=int(retry_mins)))
 
 
 # ── Shared targeting helpers (used by farm_manager) ──────────────────────────

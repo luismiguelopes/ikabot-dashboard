@@ -21,7 +21,6 @@ BOT_DIR = pathlib.Path(__file__).resolve().parent.parent / "bot"
 # Modules whose log lines are not converted to lm() yet. Remove a module when it is converted;
 # the test fails if a listed module no longer has Portuguese log text.
 PENDING_MODULES = {
-    "attack_manager.py",
     "espionage_manager.py",
     "farm_manager.py",
 }
@@ -93,6 +92,15 @@ def _portuguese_log_lines(path):
         if _PORTUGUESE.search(text):
             hits.append(f"{path.name}:{node.lineno}: {text[:100]!r}")
     return hits
+
+
+def test_lm_keys_are_not_duplicated():
+    # A repeated key in the _LM dict literal silently keeps only the last entry.
+    tree = ast.parse((BOT_DIR / "empire_utils.py").read_text(encoding="utf-8"))
+    keys = next(node.value.keys for node in tree.body
+                if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "_LM")
+    names = [key.value for key in keys]
+    assert sorted({n for n in names if names.count(n) > 1}) == []
 
 
 @pytest.mark.parametrize("key", sorted(_LM))
