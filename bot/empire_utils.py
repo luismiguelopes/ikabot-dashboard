@@ -1228,6 +1228,195 @@ _LM = {
         "en": "movement odds below the minimum",
         "pt": "hipóteses dos movimentos abaixo do mínimo",
     },
+    # ── espionage: missions, dispatch, safehouses, reports (espionage_manager, part 1) ──
+    "espionage_safehouses_summary": {
+        "en": "[espionage] Safehouses: {deployed} spy(ies) deployed, {defense} in defence ({cities} cities)",
+        "pt": "[espionage] Safehouses: {deployed} espião(ões) destacado(s), {defense} em defesa ({cities} cidades)",
+    },
+    "espionage_dispatched": {
+        "en": "[espionage] {n} spy(ies) dispatched → {player} ({city})",
+        "pt": "[espionage] {n} espião(s) despachado(s) → {player} ({city})",
+    },
+    "espionage_loadout_capped": {
+        "en": "[espionage] {city}: {leg} with {agents} agent(s) instead of {wanted} — only {stationed} stationed",
+        "pt": "[espionage] {city}: {leg} com {agents} agente(s) em vez de {wanted} — só {stationed} estacionado(s)",
+    },
+    "espionage_agents_lost_left": {
+        "en": "[espionage] {city}: {lost} of {sent} agent(s) lost — {left} left",
+        "pt": "[espionage] {city}: {lost} de {sent} agente(s) perdido(s) — ficam {left}",
+    },
+    "espionage_safehouse_counts": {
+        "en": "[espionage] safehouse {city}: {defense} in defence, {deployed} deployed, {training} in training",
+        "pt": "[espionage] safehouse {city}: {defense} em defesa, {deployed} destacado(s), {training} em treino",
+    },
+    "espionage_processing_disabled": {
+        "en": "[espionage] spy processing disabled — ignoring the dispatch queue",
+        "pt": "[espionage] processamento de espias desactivado — a ignorar dispatch queue",
+    },
+    "espionage_spy_already_active": {
+        "en": "[espionage] spy already active for {player} ({city}) — dispatch skipped",
+        "pt": "[espionage] espião já activo para {player} ({city}) — dispatch ignorado",
+    },
+    "espionage_dispatch_failed_saved": {
+        "en": "[espionage] dispatch failed → saved as FAILED for {player}: {result}",
+        "pt": "[espionage] dispatch falhou → guardado como FAILED para {player}: {result}",
+    },
+    "espionage_loadout": {
+        "en": "[espionage] {city}: {leg} with {agents} agent(s){decoys} — success {success}%, risk {risk:.1f}% ({stationed} stationed)",
+        "pt": "[espionage] {city}: {leg} com {agents} agente(s){decoys} — sucesso {success}%, risco {risk:.1f}% ({stationed} estacionado(s))",
+    },
+    "espionage_execute_no_feedback": {
+        "en": "[espionage] executeMission type={mission} without feedback (re-render, mission did not run) — raw: {raw}",
+        "pt": "[espionage] executeMission tipo={mission} sem feedback (re-render, missão não executou) — raw: {raw}",
+    },
+    "espionage_reports_tab_no_html": {
+        "en": "[espionage] reports tab: no HTML in changeView",
+        "pt": "[espionage] reports tab: sem HTML no changeView",
+    },
+    "espionage_reports_page_read": {
+        "en": "[espionage] reports tab: page {page} read (baseline id {baseline} not reached yet)",
+        "pt": "[espionage] aba de relatórios: página {page} lida (id-base {baseline} ainda não alcançado)",
+    },
+    "espionage_auto_ignore": {
+        "en": "[espionage] auto-ignore {player} ({city_id}) — {note} [strike {strike}/{max}, {mode}]",
+        "pt": "[espionage] auto-ignorar {player} ({city_id}) — {note} [strike {strike}/{max}, {mode}]",
+    },
+    "espionage_auto_mark_failed": {
+        "en": "[espionage] _auto_mark_ignored failed",
+        "pt": "[espionage] _auto_mark_ignored falhou",
+    },
+    "espionage_missions_read_failed": {
+        "en": "[espionage] reading the missions failed",
+        "pt": "[espionage] leitura das missões falhou",
+    },
+    "espionage_dispatch_queue_read_failed": {
+        "en": "[espionage] reading the dispatch queue failed",
+        "pt": "[espionage] leitura da fila de dispatch falhou",
+    },
+    "espionage_recall_queue_read_failed": {
+        "en": "[espionage] reading the recall queue failed",
+        "pt": "[espionage] leitura da fila de recall falhou",
+    },
+    "espionage_recall_enqueue_failed": {
+        "en": "[espionage] queueing the recall failed",
+        "pt": "[espionage] enfileirar recall falhou",
+    },
+    "espionage_own_cities_missing": {
+        "en": "[espionage] own_cities.json not found — skipping fetch_spy_counts",
+        "pt": "[espionage] own_cities.json não encontrado — a saltar fetch_spy_counts",
+    },
+    "espionage_no_safehouse": {
+        "en": "[espionage] {city} has no espionage position — skipping",
+        "pt": "[espionage] {city} sem posição de espionagem — a saltar",
+    },
+    "espionage_wait_before_safehouse": {
+        "en": "[espionage] waiting {secs}s before checking the safehouse of {city}",
+        "pt": "[espionage] aguardar {secs}s antes de consultar safehouse de {city}",
+    },
+    "espionage_wait_before_dispatch": {
+        "en": "[espionage] waiting {secs}s before the next dispatch",
+        "pt": "[espionage] aguardar {secs}s antes do próximo dispatch",
+    },
+    "espionage_dispatch_cancelled": {
+        "en": "[espionage] {player} ({city}): {reason} — dispatch cancelled",
+        "pt": "[espionage] {player} ({city}): {reason} — dispatch cancelado",
+    },
+    "espionage_dispatch_fewer_agents": {
+        "en": "[espionage] {player} ({city}): {requested} agents requested, only {available} in the city — sending {sending}",
+        "pt": "[espionage] {player} ({city}): pedidos {requested} agentes, só há {available} na cidade — a enviar com {sending}",
+    },
+    "espionage_precheck_failed": {
+        "en": "[espionage] pre-check failed for {player}: {error}",
+        "pt": "[espionage] pre-check falhou para {player}: {error}",
+    },
+    "espionage_spy_counts_invalidated": {
+        "en": "[espionage] spy_counts invalidated for city {city_id} after type=11",
+        "pt": "[espionage] spy_counts invalidados para cidade {city_id} após type=11",
+    },
+    "espionage_dispatch_failed": {
+        "en": "[espionage] dispatch failed for {player} ({city}) — types={types} reason: {reason}",
+        "pt": "[espionage] dispatch falhou para {player} ({city}) — types={types} motivo: {reason}",
+    },
+    "espionage_spy_missions_get_failed": {
+        "en": "[espionage] GET spyMissions {origin}→{target} failed: {error}",
+        "pt": "[espionage] GET spyMissions {origin}→{target} falhou: {error}",
+    },
+    "espionage_mission_params_unreadable": {
+        "en": "[espionage] mission parameters unreadable",
+        "pt": "[espionage] parâmetros da missão ilegíveis",
+    },
+    "espionage_execute_rejected": {
+        "en": "[espionage] executeMission type={mission} rejected — types={types} reason: {reason}",
+        "pt": "[espionage] executeMission tipo={mission} rejeitado — types={types} motivo: {reason}",
+    },
+    "espionage_agents_lost_report": {
+        "en": "[espionage] {city}: {lost} of {sent} agent(s) lost — {subject}",
+        "pt": "[espionage] {city}: {lost} de {sent} agente(s) perdido(s) — {subject}",
+    },
+    "espionage_reports_tab_get_failed": {
+        "en": "[espionage] GET reports tab failed: {error}",
+        "pt": "[espionage] GET reports tab falhou: {error}",
+    },
+    "espionage_old_agents_on_site": {
+        "en": "[espionage] {city}: {n} old agent(s) on site, the new ones arrive in {mins}m",
+        "pt": "[espionage] {city}: {n} agente(s) antigo(s) no local, os novos chegam em {mins}m",
+    },
+    "espionage_auto_ignore_not_saved": {
+        "en": "[espionage] auto-ignore {player} ({city_id}) was not saved",
+        "pt": "[espionage] auto-ignorar {player} ({city_id}) não ficou gravado",
+    },
+    "espionage_sync_manual_spy": {
+        "en": "[espionage] sync: manual spy detected → {city} [{x}:{y}] state={state}",
+        "pt": "[espionage] sync: espião manual detectado → {city} [{x}:{y}] estado={state}",
+    },
+    "espionage_dispatch_item_invalid": {
+        "en": "[espionage] dispatch queue item invalid or failing — removed: {item!r}",
+        "pt": "[espionage] item da fila de dispatch inválido ou a falhar — removido: {item!r}",
+    },
+    "espionage_inactivity_check_failed": {
+        "en": "[espionage] inactivity check failed for {city} — continuing",
+        "pt": "[espionage] confirmação de inactividade falhou para {city} — a continuar",
+    },
+    "espionage_arrival_eta": {
+        "en": "[espionage] arrival at {city} in ~{mins}m → run in {total_mins}m total",
+        "pt": "[espionage] chegada de {city} em ~{mins}m → executar em {total_mins}m total",
+    },
+    "espionage_countdown_not_found": {
+        "en": "[espionage] countdown not found in the HTML — will use normal polling",
+        "pt": "[espionage] countdown não encontrado na HTML — usará polling normal",
+    },
+    "espionage_post_dispatch_fetch_failed": {
+        "en": "[espionage] post-dispatch fetch failed: {error}",
+        "pt": "[espionage] fetch pós-dispatch falhou: {error}",
+    },
+    "espionage_execute_cheating": {
+        "en": "[espionage] executeMission type={mission} ({agents} agent(s)) flagged as CHEATING by the game — the request will not be repeated: {feedback}",
+        "pt": "[espionage] executeMission tipo={mission} ({agents} agente(s)) marcado como BATOTA pelo jogo — pedido não será repetido: {feedback}",
+    },
+    "espionage_spies_arrived": {
+        "en": "[espionage] spies arrived at {city} (spy_id={spy_id}) — running in {mins}min",
+        "pt": "[espionage] espiões chegaram a {city} (spy_id={spy_id}) — executar em {mins}min",
+    },
+    "espionage_dispatch_item_remove_failed": {
+        "en": "[espionage] removing the dispatch queue item failed",
+        "pt": "[espionage] remoção do item da fila de dispatch falhou",
+    },
+    "espionage_sync_countdown": {
+        "en": "[espionage] sync: countdown for {city}: +{mins}m",
+        "pt": "[espionage] sync: countdown para {city}: +{mins}m",
+    },
+    "espionage_ignore_permanent": {
+        "en": "permanent",
+        "pt": "permanente",
+    },
+    "espionage_ignore_reassess": {
+        "en": "reassessed in {days}d",
+        "pt": "reavalia em {days}d",
+    },
+    "espionage_decoys": {
+        "en": " + {n} decoy(s)",
+        "pt": " + {n} isca(s)",
+    },
     "queue_paused": {
         "en": "[pause] paused — build queue skipped",
         "pt": "[pause] em pausa — fila de construção ignorada",

@@ -33,7 +33,7 @@ _PORTUGUESE = re.compile(
     r"|espi[oõ]es|actualizar|ignorad[oa]s?|erro|tentativas?|recursos|vinho|ouro|ataque|alvo"
     r"|pedidos?|enviad[oa]|ficheiro|relat[oó]rio|ciclo|pausa|horas|activ[oa]s?|tropas?|frotas?"
     r"|saque|regressos?|novos?|chega|aviso|vezes|removid[oa]|destino|ronda|piso|cargueiros"
-    r"|comprei|compraria|treinaria)(?:\(s\))?\b"
+    r"|comprei|compraria|treinaria|cancelad[oa]|rejeitad[oa]|motivo|batota|isca)(?:\(s\))?\b"
     # "a" + infinitive, the Portuguese progressive ("a enviar", "a saltar"), without accents
     r"|\ba (?:enviar|saltar|usar|manter|tentar|aguardar|remover|relan[cç]ar|ac?tualizar|dormir"
     r"|esperar|ignorar|processar|correr|ler|gravar|obter|registar|continuar)\b",
