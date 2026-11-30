@@ -5,13 +5,12 @@ import time
 import types
 
 import db_manager
+from conftest import setup_db
 import espionage_manager as em
 
 
 def test_alerts_only_on_new_failed_transitions(monkeypatch, tmp_path):
-    monkeypatch.setattr(db_manager, "DB_PATH", str(tmp_path / "t.db"))
-    monkeypatch.setattr(db_manager, "_LOGS_DIR", str(tmp_path))
-    monkeypatch.setattr(db_manager, "_DB_INIT_DONE", False)
+    setup_db(tmp_path)
     monkeypatch.setattr(em, "LOGS_DIR", str(tmp_path))
     seen = []
     stub = types.ModuleType("telegram_notifier")

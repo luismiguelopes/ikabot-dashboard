@@ -2298,7 +2298,7 @@ def test_v16_backfill_keeps_gated_targets_raidable(tmp_path):
     conn.execute("ALTER TABLE farm_targets DROP COLUMN swept_at")
     conn.execute("DELETE FROM schema_version WHERE version >= 16")
     conn.commit(); conn.close()
-    db_manager._DB_INIT_DONE = False
+    _setup_db(tmp_path)          # same file, init flag reset → init_db re-runs the migrations
     db_manager.init_db()
     assert db_manager.farm_get("1")["swept_at"] == 500
     assert db_manager.farm_get("2")["swept_at"] == 0
