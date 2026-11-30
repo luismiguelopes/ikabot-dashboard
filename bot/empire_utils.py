@@ -778,6 +778,179 @@ _LM = {
         "en": "[db] player_marks.json merged into the database ({added} new marks, {updated} updated) and retired",
         "pt": "[db] player_marks.json fundido na base de dados ({added} marcas novas, {updated} actualizadas) e retirado",
     },
+    # ── attacks: queue, senders and coupled waves (attack_manager) ──
+    "attack_queue_read_failed": {
+        "en": "[attack] reading the queue failed",
+        "pt": "[attack] leitura da fila falhou",
+    },
+    "attack_form_fetch_failed": {
+        "en": "[attack] fetch form view={view} failed: {error}",
+        "pt": "[attack] fetch form view={view} falhou: {error}",
+    },
+    "attack_plunder_form": {
+        "en": "[attack] plunder form: {n} unit type(s), function={function}",
+        "pt": "[attack] plunder form: {n} tipo(s) de unidade, function={function}",
+    },
+    "attack_plunder_form_failed": {
+        "en": "[attack] _fetch_plunder_form failed: {error}",
+        "pt": "[attack] _fetch_plunder_form falhou: {error}",
+    },
+    "attack_deployment_form": {
+        "en": "[attack] deployment form: {n} unit type(s) with upkeep",
+        "pt": "[attack] deployment form: {n} tipo(s) de unidade com upkeep",
+    },
+    "attack_deployment_form_failed": {
+        "en": "[attack] failed to get the deployment form — continuing without upkeep",
+        "pt": "[attack] falha ao obter deployment form — a continuar sem upkeep",
+    },
+    "attack_refused": {
+        "en": "[attack] {function} refused types={types} — {feedback}",
+        "pt": "[attack] {function} recusado types={types} — {feedback}",
+    },
+    "attack_no_feedback": {
+        "en": "[attack] {function} without provideFeedback — raw: {raw}",
+        "pt": "[attack] {function} sem provideFeedback — raw: {raw}",
+    },
+    "attack_log_write_failed": {
+        "en": "[attack] writing to attack_log failed",
+        "pt": "[attack] registo no attack_log falhou",
+    },
+    "attack_transporters_capped_reserve": {
+        "en": "[attack] transporters capped at {capped} (requested {requested}, free {free}, reserved {reserved})",
+        "pt": "[attack] transporters limitados a {capped} (pedidos {requested}, livres {free}, reservados {reserved})",
+    },
+    "attack_transporters_capped": {
+        "en": "[attack] transporters capped at {capped} (requested {requested}, free {free})",
+        "pt": "[attack] transporters limitados a {capped} (pedidos {requested}, livres {free})",
+    },
+    "attack_plunder_deferred_reserved": {
+        "en": "[attack] plunder deferred — ships reserved (wine, or a wave whose blockade already left)",
+        "pt": "[attack] pilhagem adiada — navios reservados (vinho ou vaga com bloqueio já a caminho)",
+    },
+    "attack_plunder_deferred_no_ships": {
+        "en": "[attack] plunder deferred — 0 free ships (returning)",
+        "pt": "[attack] pilhagem adiada — 0 navios livres (a regressar)",
+    },
+    "attack_plunder_deferred_min": {
+        "en": "[attack] plunder deferred — {free} free ships, the wave needs at least {min} (requested {requested})",
+        "pt": "[attack] pilhagem adiada — {free} navios livres, a vaga precisa de pelo menos {min} (pedidos {requested})",
+    },
+    "attack_army_sending": {
+        "en": "[attack] {function} {origin} → {target}: {units} unit(s), transporter={transporters}",
+        "pt": "[attack] {function} {origin} → {target}: {units} unidade(s), transporter={transporters}",
+    },
+    "attack_blockade_form_failed": {
+        "en": "[attack] _fetch_blockade_form({view}) failed: {error}",
+        "pt": "[attack] _fetch_blockade_form({view}) falhou: {error}",
+    },
+    "attack_blockade_form": {
+        "en": "[attack] blockade form (view={view}): {n} unit type(s), function={function} — form ids: {ids}",
+        "pt": "[attack] blockade form (view={view}): {n} tipo(s) de unidade, function={function} — ids do formulário: {ids}",
+    },
+    "attack_blockade_form_unexpected": {
+        "en": "[attack] blockade form (view={view}) without the expected fields — inputs: {inputs}",
+        "pt": "[attack] blockade form (view={view}) sem campos esperados — inputs: {inputs}",
+    },
+    "attack_fleet_sending": {
+        "en": "[attack] {function} {origin} → {target}: {units} naval unit(s) | requested={requested} | form={form} | requested MISSING from the form={missing}",
+        "pt": "[attack] {function} {origin} → {target}: {units} unidade(s) naval(is) | pedidos={requested} | form={form} | pedidos AUSENTES do form={missing}",
+    },
+    "attack_none": {
+        "en": "none",
+        "pt": "nenhum",
+    },
+    "attack_blockade_ids_missing": {
+        "en": "[attack] blockade: ship id(s) {missing} not in the form — the server will ignore them (likely a view↔mission id mismatch)",
+        "pt": "[attack] bloqueio: ship id(s) {missing} não existem no formulário — serão ignorados pelo servidor (prov. mismatch de id vista↔missão)",
+    },
+    "attack_deploy_no_match": {
+        "en": "[attack] deploy: no requested unit matches the form — form ids={form}, requested={requested}",
+        "pt": "[attack] deploy: nenhuma unidade pedida bate com o formulário — form ids={form}, pedidos={requested}",
+    },
+    "attack_deploy_sending": {
+        "en": "[attack] {function} {origin} → {target}: {units} unit(s)",
+        "pt": "[attack] {function} {origin} → {target}: {units} unidade(s)",
+    },
+    "attack_stationing": {
+        "en": "[attack] stationing {mission} → own city {city}",
+        "pt": "[attack] a estacionar {mission} → cidade própria {city}",
+    },
+    "attack_dispatching_army": {
+        "en": "[attack] dispatching army → {city} ({player})",
+        "pt": "[attack] a despachar army → {city} ({player})",
+    },
+    "attack_dispatching_fleet": {
+        "en": "[attack] dispatching fleet → {city} ({player})",
+        "pt": "[attack] a despachar fleet → {city} ({player})",
+    },
+    "attack_blockade_ships_unknown": {
+        "en": "[attack] {city}: free ships unknown — the blockade goes ahead without confirming the army wave's ships",
+        "pt": "[attack] {city}: navios livres desconhecidos — o bloqueio segue sem confirmar os navios da vaga de tropas",
+    },
+    "attack_blockade_held": {
+        "en": "[attack] {city}: blockade held — the troops need {needed} trade ships and only {usable} are usable ({free} free, {reserved} reserved); both waves wait together",
+        "pt": "[attack] {city}: bloqueio retido — as tropas precisam de {needed} navios de comércio e só há {usable} utilizáveis ({free} livres, {reserved} reservados); as duas vagas esperam juntas",
+    },
+    "attack_blockade_wasted": {
+        "en": "[attack] {city} ({player}): blockade WASTED — the troops were deferred {n} times without trade ships and left the queue",
+        "pt": "[attack] {city} ({player}): bloqueio DESPERDIÇADO — as tropas foram adiadas {n} vezes sem navios de comércio e saíram da fila",
+    },
+    "attack_orphan_wave_cancelled": {
+        "en": "[attack] {player} ({city}): this wave's blockade never left — troops CANCELLED (they don't go without a blockade)",
+        "pt": "[attack] {player} ({city}): o bloqueio desta vaga nunca saiu — tropas CANCELADAS (não seguem sem bloqueio)",
+    },
+    "attack_release_farm_target_failed": {
+        "en": "[attack] releasing the farm target after cancelling the wave failed",
+        "pt": "[attack] libertar o alvo do farm após cancelar a vaga falhou",
+    },
+    "attack_troops_released": {
+        "en": "[attack] blockade on its way to {city} — troops released, leaving in {mins}min",
+        "pt": "[attack] bloqueio a caminho de {city} — tropas libertadas, saem em {mins}min",
+    },
+    "attack_retime_failed": {
+        "en": "[attack] re-timing the enemy fleet's return failed",
+        "pt": "[attack] re-temporizar o regresso da frota inimiga falhou",
+    },
+    "attack_farm_target_vacation": {
+        "en": "[farm] {city}: player on vacation — target skipped for 24h, queue moves on",
+        "pt": "[farm] {city}: jogador de férias — alvo saltado 24h, fila avança",
+    },
+    "attack_paused": {
+        "en": "[pause] paused — attack queue skipped",
+        "pt": "[pause] em pausa — fila de ataques ignorada",
+    },
+    "attack_db_unavailable": {
+        "en": "[attack] db_manager unavailable — queue not processed",
+        "pt": "[attack] db_manager indisponível — fila não processada",
+    },
+    "attack_wait_before_next": {
+        "en": "[attack] waiting {secs}s before the next attack",
+        "pt": "[attack] aguardar {secs}s antes do próximo ataque",
+    },
+    "attack_deferred_dropped": {
+        "en": "[attack] {player} deferred {n} times (no ships) — removed from the queue",
+        "pt": "[attack] {player} adiado {n} vezes (sem navios) — removido da fila",
+    },
+    "attack_deferred_retry": {
+        "en": "[attack] {player} deferred (no ships) — retrying in {mins} min",
+        "pt": "[attack] {player} adiado (sem navios) — nova tentativa em {mins} min",
+    },
+    "attack_dispatched": {
+        "en": "⚔️ [attack] attack dispatched → {player} ({city})",
+        "pt": "⚔️ [attack] ataque despachado → {player} ({city})",
+    },
+    "attack_target_vacation": {
+        "en": "[attack] {player} is on vacation — the game refuses attacks; item removed without retries",
+        "pt": "[attack] {player} está de férias — o jogo recusa ataques; item removido sem novas tentativas",
+    },
+    "attack_dispatch_dropped": {
+        "en": "[attack] dispatch failed {n} times for {player} — removed from the queue",
+        "pt": "[attack] dispatch falhou {n} vezes para {player} — removido da fila",
+    },
+    "attack_dispatch_retry": {
+        "en": "[attack] dispatch failed for {player} (attempt {n}/3) — retrying in {mins} min",
+        "pt": "[attack] dispatch falhou para {player} (tentativa {n}/3) — nova tentativa em {mins} min",
+    },
     "queue_paused": {
         "en": "[pause] paused — build queue skipped",
         "pt": "[pause] em pausa — fila de construção ignorada",
