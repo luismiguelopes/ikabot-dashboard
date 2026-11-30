@@ -951,6 +951,283 @@ _LM = {
         "en": "[attack] dispatch failed for {player} (attempt {n}/3) — retrying in {mins} min",
         "pt": "[attack] dispatch falhou para {player} (tentativa {n}/3) — nova tentativa em {mins} min",
     },
+    # ── farm (farm_manager) ──
+    "farm_player_active": {
+        "en": "[farm] {city}: player is no longer inactive — target disabled",
+        "pt": "[farm] {city}: jogador já não está inactivo — alvo desactivado",
+    },
+    "farm_player_vacation": {
+        "en": "[farm] {city}: player in vacation mode — the game refuses attacks; target skipped for 24h",
+        "pt": "[farm] {city}: jogador em modo de férias — o jogo recusa ataques; alvo saltado por 24h",
+    },
+    "farm_port_blocked": {
+        "en": "[farm] {city}: port blocked by {blocker} — troops would bounce; target skipped for {hours}h",
+        "pt": "[farm] {city}: porto bloqueado por {blocker} — tropas fariam ricochete; alvo saltado por {hours}h",
+    },
+    "farm_dead_target_removed": {
+        "en": "[farm] {city}: account missing from the world scan for >{days}d — dead target removed",
+        "pt": "[farm] {city}: conta ausente do world scan há >{days}d — alvo morto removido",
+    },
+    "farm_ship_reserve": {
+        "en": "[{label}] {reserved} trade ships reserved for the farm — {usable} free for logistics",
+        "pt": "[{label}] {reserved} navios de comércio reservados p/ o farm — {usable} livres p/ logística",
+    },
+    "farm_parallel_held": {
+        "en": "[farm] {city}: only {free} free ships (< {floor}) — attack scheduled for the return (~{mins}min)",
+        "pt": "[farm] {city}: só {free} navios livres (< {floor}) — ataque agendado para o regresso (~{mins}min)",
+    },
+    "farm_targets_read_failed": {
+        "en": "[farm] reading targets failed",
+        "pt": "[farm] leitura de alvos falhou",
+    },
+    "farm_cleanup_read_failed": {
+        "en": "[farm] reading targets for cleanup failed",
+        "pt": "[farm] leitura de alvos para limpeza falhou",
+    },
+    "farm_port_blocked_write_failed": {
+        "en": "[farm] could not save farm_port_blocked.json",
+        "pt": "[farm] não consegui gravar farm_port_blocked.json",
+    },
+    "farm_loot_capped": {
+        "en": "[farm] {city}: estimated loot {loot} > per-raid cap {cap} — ships sized to the cap",
+        "pt": "[farm] {city}: saque estimado {loot} > tecto por vaga {cap} — navios dimensionados ao tecto",
+    },
+    "farm_raid_held_ships": {
+        "en": "[farm] {city}: the wave needs {needed} ships and only {free} are free (minimum {min}) — raid deferred until the fleet returns",
+        "pt": "[farm] {city}: a vaga pede {needed} navios e só há {free} livres (mínimo {min}) — raide adiado até a frota regressar",
+    },
+    "farm_raid_blockade_and_troops": {
+        "en": "[farm] {city}: blockade+troops from {origin} (loot ~{loot}, {ships} ships) — fleet arrives in {fleet_mins}min, troops {lead_mins}min later; enemy back ~{enemy_hours}h later",
+        "pt": "[farm] {city}: bloqueio+tropas de {origin} (saque ~{loot}, {ships} navios) — frota chega em {fleet_mins}min, tropas {lead_mins}min depois; inimigo volta ~{enemy_hours}h depois",
+    },
+    "farm_island_fetch_failed": {
+        "en": "[farm] {city}: island fetch to confirm inactivity failed — trying the cached world scan",
+        "pt": "[farm] {city}: fetch da ilha para confirmar inactividade falhou — a tentar o world scan em cache",
+    },
+    "farm_raid_held_troops": {
+        "en": "[farm] {city}: {origin} only has {fielded} troops (< {pct}% of the configured load, {wanted}) — raid deferred until the troops return",
+        "pt": "[farm] {city}: {origin} só tem {fielded} tropas (< {pct}% da carga configurada, {wanted}) — raide adiado até as tropas regressarem",
+    },
+    "farm_raid_held_no_blockade_fleet": {
+        "en": "[farm] {city}: {origin} has no combat fleet for the blockade — raid deferred",
+        "pt": "[farm] {city}: {origin} sem frota de combate para o bloqueio — raide adiado",
+    },
+    "farm_travel_times_failed": {
+        "en": "[farm] {city}: reading the real travel times failed — using the estimate",
+        "pt": "[farm] {city}: leitura de tempos reais falhou — a usar estimativa",
+    },
+    "farm_raid_troops_only": {
+        "en": "[farm] {city}: troops only from {origin} (port clear — enemy fleet dispersed until ~{dispersed_mins}min) (loot ~{loot}, {ships} ships)",
+        "pt": "[farm] {city}: só tropas de {origin} (porto limpo — frota inimiga dispersa até ~{dispersed_mins}min) (saque ~{loot}, {ships} navios)",
+    },
+    "farm_raid_scheduled": {
+        "en": "⚔️ [farm] {city}: attack scheduled from {origin} (loot ~{loot}, {ships} ships)",
+        "pt": "⚔️ [farm] {city}: ataque agendado de {origin} (saque ~{loot}, {ships} navios)",
+    },
+    "farm_respy_garrison_only": {
+        "en": "[farm] {city}: estimated warehouse {est} (inactive, no production) — re-scouting the garrison only",
+        "pt": "[farm] {city}: armazém estimado {est} (inactivo, sem produção) — re-espionagem só da guarnição",
+    },
+    "farm_no_spy_city": {
+        "en": "[farm] {city}: no city with spies — retrying in 1h",
+        "pt": "[farm] {city}: sem cidade com espiões — nova tentativa em 1h",
+    },
+    "farm_respy_stationed": {
+        "en": "[farm] {city}: re-running on the spies already stationed{tag}",
+        "pt": "[farm] {city}: re-execução nos espiões já estacionados{tag}",
+    },
+    "farm_respy_sent": {
+        "en": "[farm] {city}: re-scout sent ({spies} spy(ies)){tag}",
+        "pt": "[farm] {city}: re-espionagem enviada ({spies} espião(s)){tag}",
+    },
+    "farm_target_drained": {
+        "en": "[farm] {city}: loot {loot} < {min_loot} — drained, target disabled",
+        "pt": "[farm] {city}: saque {loot} < {min_loot} — drenado, alvo desactivado",
+    },
+    "farm_too_many_warships": {
+        "en": "[farm] {city}: {ships} warships > maximum {max} — target skipped + alert",
+        "pt": "[farm] {city}: {ships} navios de combate > máximo {max} — alvo saltado + alerta",
+    },
+    "farm_became_fleet_target": {
+        "en": "[farm] {city}: ships in port ({ships}) — becomes a fleet target (full sweep before each attack)",
+        "pt": "[farm] {city}: navios no porto ({ships}) — passa a alvo de frota (varrimento completo antes de cada ataque)",
+    },
+    "farm_report_ready_no_ships": {
+        "en": "[farm] {city}: report ready but 0 ships — attack scheduled for the return (~{mins}min)",
+        "pt": "[farm] {city}: relatório pronto mas 0 navios — ataque agendado para o regresso (~{mins}min)",
+    },
+    "farm_report_ready_no_units": {
+        "en": "[farm] {city}: report ready but no free troops/ships — retrying in ~{mins}min",
+        "pt": "[farm] {city}: relatório pronto mas sem tropas/navios livres — nova tentativa ~{mins}min",
+    },
+    "farm_troops_returned": {
+        "en": "[farm] {city}: troops returned — next round in {mins}min ({action})",
+        "pt": "[farm] {city}: tropas regressaram — próxima ronda em {mins}min ({action})",
+    },
+    "farm_raid_held_blockade_ships": {
+        "en": "[farm] {city}: {origin} only has {fielded} of the {wanted} ships of the configured blockade fleet — raid deferred until they return",
+        "pt": "[farm] {city}: {origin} só tem {fielded} dos {wanted} navios da frota de bloqueio configurada — raide adiado até regressarem",
+    },
+    "farm_inactivity_unconfirmed": {
+        "en": "[farm] {city}: inactivity not confirmed live — re-scouting before attacking",
+        "pt": "[farm] {city}: inactividade não confirmada em tempo real — a re-espiar antes de atacar",
+    },
+    "farm_no_units_retry": {
+        "en": "[farm] {city}: no free troops/ships at the origin — retrying in ~{mins}min",
+        "pt": "[farm] {city}: sem tropas/navios livres na origem — nova tentativa ~{mins}min",
+    },
+    "farm_drained_respy": {
+        "en": "[farm] {city}: {why} < {min_loot} (drained) — re-scouting instead of attacking the last wave for crumbs",
+        "pt": "[farm] {city}: {why} < {min_loot} (drenado) — a re-espiar em vez de atacar a última vaga por migalhas",
+    },
+    "farm_manual_scout_used": {
+        "en": "[farm] {city}: full manual scout {mins}min ago (warehouse+garrison+movements) — evaluating without re-scouting",
+        "pt": "[farm] {city}: scout manual completo há {mins}min (armazém+guarnição+movimentos) — a avaliar sem re-espiar",
+    },
+    "farm_warehouse_report_round_skipped": {
+        "en": "[farm] {city}: warehouse report unusable {tries}x — round skipped ({rounds} in a row, {hours}h; the target is NOT treated as drained)",
+        "pt": "[farm] {city}: relatório de armazém inutilizável {tries}x — ronda saltada ({rounds}ª seguida, {hours}h; o alvo NÃO é dado como drenado)",
+    },
+    "farm_warehouse_report_invalid": {
+        "en": "[farm] {city}: warehouse report without valid data ({tries}/{max}) — new scout in {mins}min",
+        "pt": "[farm] {city}: relatório de armazém sem dados válidos ({tries}/{max}) — nova espionagem em {mins}min",
+    },
+    "farm_flee_time_adjusted": {
+        "en": "[farm] {city}: enemy fleet came back {delta:+d}min vs forecast — flee time adjusted {old}min → {new}min",
+        "pt": "[farm] {city}: frota inimiga voltou {delta:+d}min face ao previsto — tempo de fuga ajustado {old}min → {new}min",
+    },
+    "farm_reclassified_fleet_target": {
+        "en": "[farm] {city}: movements show the enemy fleet returning — reclassified as a fleet target (no direct attack)",
+        "pt": "[farm] {city}: movimentos revelam frota inimiga a regressar — reclassificado como alvo de frota (sem ataque directo)",
+    },
+    "farm_sweep_round_skipped": {
+        "en": "[farm] {city}: incomplete sweep {tries}x ({why}) — round skipped ({rounds} in a row, {hours}h), not risking troops against an unconfirmed fleet",
+        "pt": "[farm] {city}: varrimento incompleto {tries}x ({why}) — ronda saltada ({rounds}ª seguida, {hours}h), não arrisco tropas contra frota não confirmada",
+    },
+    "farm_sweep_incomplete": {
+        "en": "[farm] {city}: incomplete sweep ({why}) — re-scouting in {mins}min before attacking",
+        "pt": "[farm] {city}: varrimento incompleto ({why}) — re-espionagem em {mins}min antes de atacar",
+    },
+    "farm_wave_still_queued": {
+        "en": "[farm] {city}: the wave is still in the attack queue (did not leave) — return re-estimated to ~{mins}min",
+        "pt": "[farm] {city}: a vaga ainda está na fila de ataques (não saiu) — regresso reestimado para ~{mins}min",
+    },
+    "farm_troops_already_home": {
+        "en": "[farm] {city}: troops already home (no movement in progress) — the return estimate was too long, unblocking the queue",
+        "pt": "[farm] {city}: tropas já em casa (sem movimento em curso) — estimativa de regresso era longa demais, a desbloquear a fila",
+    },
+    "farm_early_respy": {
+        "en": "[farm] {city}: early re-scout while the troops return ({spy}{scope})",
+        "pt": "[farm] {city}: re-espionagem antecipada enquanto as tropas regressam ({spy}{scope})",
+    },
+    "farm_early_respy_no_spies": {
+        "en": "[farm] {city}: no spies for the early re-scout — left for after the return",
+        "pt": "[farm] {city}: sem espiões para a re-espionagem antecipada — fica para depois do regresso",
+    },
+    "farm_empty_return": {
+        "en": "[farm] {city}: the plunder came back EMPTY (naval bounce or empty warehouse) — target treated as a fleet target; full re-scout in {mins}min",
+        "pt": "[farm] {city}: a pilhagem regressou VAZIA (ricochete naval ou armazém vazio) — alvo tratado como de frota; re-espionagem completa em {mins}min",
+    },
+    "farm_attack_never_left": {
+        "en": "[farm] {city}: the attack never left (deferred/removed from the attack queue) — not a bounce; retrying in {mins}min",
+        "pt": "[farm] {city}: o ataque nunca saiu (adiado/removido da fila de ataques) — não é ricochete; nova tentativa em {mins}min",
+    },
+    "farm_return_not_observed": {
+        "en": "[farm] {city}: return not observed (no loot record and no empty-return record) — full sweep before the next attack, without marking the target as a fleet target; in {mins}min",
+        "pt": "[farm] {city}: regresso não observado (sem registo de saque nem de regresso vazio) — varrimento completo antes do próximo ataque, sem marcar o alvo como de frota; em {mins}min",
+    },
+    "farm_evaluating_early_report": {
+        "en": "[farm] {city}: troops home — evaluating the early report",
+        "pt": "[farm] {city}: tropas em casa — a avaliar o relatório antecipado",
+    },
+    "loop_next_wave": {
+        "en": "[loop] {city}: next wave in {secs}s ({action})",
+        "pt": "[loop] {city}: próxima vaga em {secs}s ({action})",
+    },
+    "farm_direct_attack": {
+        "en": "⚔️ [farm] {city}: direct attack (~{est} estimated, no re-scout)",
+        "pt": "⚔️ [farm] {city}: ataque directo (~{est} estimado, sem re-espionagem)",
+    },
+    "farm_stale_respy": {
+        "en": "[farm] {city}: last scout {mins}min ago (> freshness) — re-scouting before the next direct attack",
+        "pt": "[farm] {city}: último scout há {mins}min (> frescura) — a re-espiar antes do próximo ataque directo",
+    },
+    "farm_scout_round_skipped": {
+        "en": "[farm] {city}: scouting failed {fails}x in a row ({reason}) — round skipped ({rounds} in a row), retrying in {hours}h with fresh spies",
+        "pt": "[farm] {city}: espionagem falhou {fails}x seguidas ({reason}) — ronda saltada ({rounds}ª seguida), nova tentativa em {hours}h com espiões novos",
+    },
+    "farm_spy_never_left": {
+        "en": "[farm] {city}: spy never left — new scout in {mins}min",
+        "pt": "[farm] {city}: espião não chegou a partir — nova espionagem em {mins}min",
+    },
+    "farm_fleet_target_demoted": {
+        "en": "[farm] {city}: {streak} full sweeps in a row with a clear port — no longer a fleet target (back to direct attacks)",
+        "pt": "[farm] {city}: {streak} varrimentos completos seguidos com o porto limpo — deixa de ser alvo de frota (volta ao ataque directo)",
+    },
+    "farm_empty_returns_paused": {
+        "en": "[farm] {city}: {empties} EMPTY returns in a row despite clean sweeps — target PAUSED (the spies don't see what makes the troops come back; check the combat report in the game before re-enabling it)",
+        "pt": "[farm] {city}: {empties} regressos VAZIOS seguidos apesar de varrimentos limpos — alvo PAUSADO (os espiões não vêem o que faz as tropas voltar; ver o relatório de combate no jogo antes de o reactivar)",
+    },
+    "farm_early_report_stale": {
+        "en": "[farm] {city}: early report is stale (fleet may have returned / scout {mins}min old) — full re-scout before attacking",
+        "pt": "[farm] {city}: relatório antecipado obsoleto (frota pode ter regressado / scout com {mins}min) — re-espionagem completa antes de atacar",
+    },
+    "loop_low_return": {
+        "en": "[loop] {city}: return {loot} < {min_loot} ({low}/{strikes} to dry up)",
+        "pt": "[loop] {city}: regresso {loot} < {min_loot} ({low}/{strikes} para secar)",
+    },
+    "farm_scout_failed_kept": {
+        "en": "[farm] {city}: mission failed without losing agents ({fails}/{max}) — retrying in {mins}min",
+        "pt": "[farm] {city}: missão falhou sem perder agentes ({fails}/{max}) — nova tentativa em {mins}min",
+    },
+    "farm_scout_failed": {
+        "en": "[farm] {city}: spy failed ({fails}/{max}) — new scout in {mins}min",
+        "pt": "[farm] {city}: espião falhou ({fails}/{max}) — nova espionagem em {mins}min",
+    },
+    "farm_spy_stuck": {
+        "en": "[farm] {city}: spy stuck for >13h — releasing (backstop)",
+        "pt": "[farm] {city}: espião preso há >13h — a libertar (backstop)",
+    },
+    "loop_target_dry": {
+        "en": "[loop] {city}: {low} returns in a row < {min_loot} — target dry, loop ended",
+        "pt": "[loop] {city}: {low} regressos seguidos < {min_loot} — alvo seco, loop terminado",
+    },
+    "farm_reason_kept_agents": {
+        "en": "mission failed without losing agents",
+        "pt": "missão falhada sem perder agentes",
+    },
+    "farm_reason_spies_rejected": {
+        "en": "spies rejected / counter-espionage",
+        "pt": "espiões rejeitados / contra-espionagem",
+    },
+    "farm_scope_warehouse_only": {
+        "en": ", warehouse only",
+        "pt": ", só armazém",
+    },
+    "farm_tag_warehouse_only": {
+        "en": " (warehouse only)",
+        "pt": " (só armazém)",
+    },
+    "farm_why_last_return": {
+        "en": "last real return {loot}",
+        "pt": "último regresso real {loot}",
+    },
+    "farm_why_estimated": {
+        "en": "estimated warehouse {loot}",
+        "pt": "armazém estimado {loot}",
+    },
+    "farm_why_garrison_rejected": {
+        "en": "garrison rejected",
+        "pt": "guarnição rejeitada",
+    },
+    "farm_why_movements_not_run": {
+        "en": "movements not run",
+        "pt": "movimentos não corridos",
+    },
+    "farm_why_movements_low_odds": {
+        "en": "movement odds below the minimum",
+        "pt": "hipóteses dos movimentos abaixo do mínimo",
+    },
     "queue_paused": {
         "en": "[pause] paused — build queue skipped",
         "pt": "[pause] em pausa — fila de construção ignorada",
@@ -962,6 +1239,16 @@ def lm(key, **kwargs):
     """Return log message in current LOG_LANG (fallback to English)."""
     msg = _LM[key].get(LOG_LANG, _LM[key]["en"])
     return msg.format(**kwargs) if kwargs else msg
+
+
+def lm_int(value):
+    """What '%d' printed, for an lm() argument: a number is truncated to int (5.9 → 5), and
+    anything else is passed through unchanged. Never raises, so converting a '%d' log line
+    can't turn a bad value into an exception — with '%d' it only made logging complain."""
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return value
 
 
 def with_retry(fn, attempts=3, delay=30, label="", retryable=None):

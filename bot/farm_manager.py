@@ -25,7 +25,7 @@ import random
 import time
 
 import settings_registry
-from empire_utils import LOGS_DIR, lm, logger
+from empire_utils import LOGS_DIR, lm, lm_int, logger
 
 # P7.1: last-resort backstop, NOT the primary timeout. A live/executing mission is owned by
 # the espionage state machine, which terminalises it on its own (FAILED at 12h no-arrival /
@@ -288,7 +288,7 @@ def _enabled_targets():
         from db_manager import farm_list
         return [t for t in farm_list() if t.get("enabled")]
     except Exception:
-        logger.error("[farm] leitura de alvos falhou", exc_info=True)
+        logger.error(lm("farm_targets_read_failed"), exc_info=True)
         return []
 
 
@@ -315,7 +315,7 @@ def cleanup_ghost_targets():
         from db_manager import farm_list, farm_remove
         targets = farm_list()
     except Exception:
-        logger.error("[farm] leitura de alvos para limpeza falhou", exc_info=True)
+        logger.error(lm("farm_cleanup_read_failed"), exc_info=True)
         return
     try:
         with open(os.path.join(LOGS_DIR, "world_scan.json")) as f:
@@ -342,8 +342,9 @@ def cleanup_ghost_targets():
         if not last or now - last < window:
             continue                                         # never acted on, or still inside window
         farm_remove(str(t.get("target_city_id", "")))
-        logger.info("[farm] %s: conta ausente do world scan há >%dd — alvo morto removido",
-                    t.get("target_city_name", t.get("target_city_id", "")), _expiry_days)
+        logger.info(lm("farm_dead_target_removed",
+                       city=t.get("target_city_name", t.get("target_city_id", "")),
+                       days=lm_int(_expiry_days)))
 
 
 def has_active_farm():
@@ -429,7 +430,7 @@ def _record_port_blocked(tid, blocker):
             data[tid] = {"blocker": blocker, "since": since, "checkedAt": now}
         atomic_write_json(_PORT_BLOCKED_PATH, data)
     except Exception:
-        logger.warning("[farm] não consegui gravar farm_port_blocked.json", exc_info=True)
+        logger.warning(lm("farm_port_blocked_write_failed"), exc_info=True)
 
 
 def _clear_blocked_alert(tid):
@@ -475,8 +476,7 @@ def _confirm_inactive(session, t):
                     _inactive_memo[tid] = (now, res)
                     return res
         except Exception:
-            logger.warning("[farm] %s: fetch da ilha para confirmar inactividade falhou — "
-                           "a tentar o world scan em cache", t.get("target_city_name", tid))
+            logger.warning(lm("farm_island_fetch_failed", city=t.get("target_city_name", tid)))
     # The live look failed (or there is no island id): remember the fallback answer too, or
     # every call inside the memo window repeats the failing island request.
     res = _scan_says_inactive(tid)
@@ -487,7 +487,7 @@ def _confirm_inactive(session, t):
 def _disable_active_target(t):
     """The owner is active again → the target is no longer farmable. Disable it + alert."""
     nm = t.get("target_city_name", t["target_city_id"])
-    logger.warning("[farm] %s: jogador já não está inactivo — alvo desactivado", nm)
+    logger.warning(lm("farm_player_active", city=nm))
     try:
         from telegram_notifier import notify_farm_active
         notify_farm_active(nm, t.get("target_player", ""))
@@ -505,8 +505,7 @@ def _skip_vacation_target(t):
     raiding or scouting is pointless — but vacation ends, so instead of disabling the
     target we push it 24h ahead and let the queue advance to the next due target."""
     nm = t.get("target_city_name", t["target_city_id"])
-    logger.warning("[farm] %s: jogador em modo de férias — o jogo recusa ataques; "
-                   "alvo saltado por 24h", nm)
+    logger.warning(lm("farm_player_vacation", city=nm))
     from db_manager import farm_update
     farm_update(t["target_city_id"], {"state": "IDLE",
                 "next_run_at": int(time.time()) + _VACATION_SKIP_SECS,
@@ -524,8 +523,8 @@ def _skip_blocked_target(t):
     tid = str(t["target_city_id"])
     nm = t.get("target_city_name", tid)
     blocker = _port_blockers.get(tid, "?")
-    logger.warning("[farm] %s: porto bloqueado por %s — tropas fariam ricochete; alvo saltado "
-                   "por %dh", nm, blocker, _BLOCKED_SKIP_SECS // 3600)
+    logger.warning(lm("farm_port_blocked",
+                      city=nm, blocker=blocker, hours=lm_int(_BLOCKED_SKIP_SECS // 3600)))
     try:
         from telegram_notifier import notify_farm_port_blocked
         notify_farm_port_blocked(tid, nm, t.get("target_player", ""), blocker)
@@ -760,8 +759,8 @@ def apply_ship_reserve(ships_available, label, now=None):
         return ships_available
     usable = max(0, ships_available - reserve)
     if usable < ships_available:
-        logger.info("[%s] %d navios de comércio reservados p/ o farm — %d livres p/ logística",
-                    label, reserve, usable)
+        logger.info(lm("farm_ship_reserve",
+                       label=label, reserved=lm_int(reserve), usable=lm_int(usable)))
     return usable
 
 
@@ -1421,8 +1420,7 @@ def process_farm_targets(session, in_active_hours=True):
         raid_cap = per_raid_loot_cap(now)
         if raid_cap and raid_cap < loot:
             wave_loot = raid_cap
-            logger.info("[farm] %s: saque estimado %d > tecto por vaga %d — navios dimensionados "
-                        "ao tecto", name, loot, raid_cap)
+            logger.info(lm("farm_loot_capped", city=name, loot=lm_int(loot), cap=lm_int(raid_cap)))
         transporters = max(1, math.ceil(wave_loot / ship_cap))
         # The floor is a share of what the wave can actually use: a warehouse bigger than the
         # whole fleet "asks" for more ships than exist, and must still go with all of them.
@@ -1430,9 +1428,9 @@ def process_farm_targets(session, in_active_hours=True):
         min_transporters = (math.ceil(min(transporters, fleet_size) * _min_ship_fraction())
                             if fleet_size else 0)
         if min_transporters and _free_ships_once() < min_transporters:
-            logger.info("[farm] %s: a vaga pede %d navios e só há %d livres (mínimo %d) — "
-                        "raide adiado até a frota regressar", name, transporters,
-                        _free_ships_once(), min_transporters)
+            logger.info(lm("farm_raid_held_ships",
+                           city=name, needed=lm_int(transporters), free=lm_int(_free_ships_once()),
+                           min=lm_int(min_transporters)))
             return None
         if farm_army:
             avail = military.get("byCityName", {}).get(origin_name, {}).get("troops", {})
@@ -1446,9 +1444,9 @@ def process_farm_targets(session, in_active_hours=True):
         if farm_army:
             fielded, wanted = sum(troop_units.values()), sum(farm_army.values())
             if fielded < wanted * _MIN_ARMY_FRACTION:
-                logger.info("[farm] %s: %s só tem %d tropas (< %d%% da carga configurada, %d) — "
-                            "raide adiado até as tropas regressarem", name, origin_name, fielded,
-                            int(_MIN_ARMY_FRACTION * 100), wanted)
+                logger.info(lm("farm_raid_held_troops",
+                               city=name, origin=origin_name, fielded=lm_int(fielded),
+                               pct=int(_MIN_ARMY_FRACTION * 100), wanted=lm_int(wanted)))
                 return None
 
         # Combat fleet for the blockade: the configured small loadout (e.g. 10 steam rams)
@@ -1467,15 +1465,14 @@ def process_farm_targets(session, in_active_hours=True):
                 # do not send a token force either (same floor as the army).
                 fielded, wanted = sum(fleet_units.values()), sum(farm_fleet.values())
                 if fielded < wanted * _MIN_ARMY_FRACTION:
-                    logger.info("[farm] %s: %s só tem %d dos %d navios da frota de bloqueio "
-                                "configurada — raide adiado até regressarem", name, origin_name,
-                                fielded, wanted)
+                    logger.info(lm("farm_raid_held_blockade_ships",
+                                   city=name, origin=origin_name, fielded=lm_int(fielded),
+                                   wanted=lm_int(wanted)))
                     return None
             else:
                 fleet_units = _build_fleet_units(origin_name, military)
             if not fleet_units:
-                logger.info("[farm] %s: %s sem frota de combate para o bloqueio — raide adiado",
-                            name, origin_name)
+                logger.info(lm("farm_raid_held_no_blockade_fleet", city=name, origin=origin_name))
                 return None
 
         # Real travel time from the game form (slowest unit sets the pace). Fetched for EVERY
@@ -1500,7 +1497,7 @@ def process_farm_targets(session, in_active_hours=True):
                     fleet_travel = rf
                     record_travel_calibration("fleet", est_fleet, rf)
         except Exception:
-            logger.warning("[farm] %s: leitura de tempos reais falhou — a usar estimativa", name)
+            logger.warning(lm("farm_travel_times_failed", city=name))
 
         base = {
             "originCityId":     str(origin_id), "originCityName": origin_name,
@@ -1540,21 +1537,24 @@ def process_farm_targets(session, in_active_hours=True):
             return_at     = troop_arrival + troop_travel + 300
             # the driven-off fleet returns disperse_min after the blockade lands
             new_enemy_return = fleet_arrival + max(1, int(t.get("disperse_min", 240))) * 60
-            logger.info("[farm] %s: bloqueio+tropas de %s (saque ~%d, %d navios) — frota chega "
-                        "em %dmin, tropas %dmin depois; inimigo volta ~%dh depois",
-                        name, origin_name, loot, transporters, round(fleet_travel / 60),
-                        fleet_lead // 60, max(1, int(t.get("disperse_min", 240))) // 60)
+            logger.info(lm("farm_raid_blockade_and_troops",
+                           city=name, origin=origin_name, loot=lm_int(loot),
+                           ships=lm_int(transporters), fleet_mins=lm_int(round(fleet_travel / 60)),
+                           lead_mins=lm_int(fleet_lead // 60),
+                           enemy_hours=lm_int(max(1, int(t.get("disperse_min", 240))) // 60)))
         else:
             army_after    = now
             troop_arrival = now + troop_travel
             return_at     = troop_arrival + troop_travel + 300
             if ret_at > now:
-                logger.info("[farm] %s: só tropas de %s (porto limpo — frota inimiga dispersa "
-                            "até ~%dmin) (saque ~%d, %d navios)",
-                            name, origin_name, max(0, (ret_at - now) // 60), loot, transporters)
+                logger.info(lm("farm_raid_troops_only",
+                               city=name, origin=origin_name,
+                               dispersed_mins=lm_int(max(0, (ret_at - now) // 60)),
+                               loot=lm_int(loot), ships=lm_int(transporters)))
             else:
-                logger.info("⚔️ [farm] %s: ataque agendado de %s (saque ~%d, %d navios)",
-                            name, origin_name, loot, transporters)
+                logger.info(lm("farm_raid_scheduled",
+                               city=name, origin=origin_name, loot=lm_int(loot),
+                               ships=lm_int(transporters)))
         army_item = dict(base, missionType="army", units=troop_units,
                          transporters=transporters, minTransporters=min_transporters,
                          dispatchAfter=army_after)
@@ -1599,8 +1599,8 @@ def process_farm_targets(session, in_active_hours=True):
             if not need_warehouse:
                 t["last_loot"] = est
                 farm_update(tid, {"last_loot": est})
-                logger.info("[farm] %s: armazém estimado %d (inactivo, sem produção) — "
-                            "re-espionagem só da guarnição", t.get("target_city_name", tid), est)
+                logger.info(lm("farm_respy_garrison_only",
+                               city=t.get("target_city_name", tid), est=lm_int(est)))
 
         if not force_fresh:
             from espionage_manager import reexecute_stationed_spy
@@ -1755,9 +1755,9 @@ def process_farm_targets(session, in_active_hours=True):
         fields = {"state": "IDLE", "next_run_at": eta, "next_action": "attack"}
         fields.update(extra)
         farm_update(t["target_city_id"], fields)
-        logger.info("[farm] %s: só %d navios livres (< %d) — ataque agendado para o regresso (~%dmin)",
-                    t.get("target_city_name", ""), _free_ships_once(), _PARALLEL_SHIP_FLOOR,
-                    max(0, (eta - now) // 60))
+        logger.info(lm("farm_parallel_held",
+                       city=t.get("target_city_name", ""), free=lm_int(_free_ships_once()),
+                       floor=lm_int(_PARALLEL_SHIP_FLOOR), mins=lm_int(max(0, (eta - now) // 60))))
 
     def _deferred_retry_at(t, enemy_ships):
         """When to retry a raid that had its report but could not leave (no troops, ships or
@@ -1894,8 +1894,7 @@ def process_farm_targets(session, in_active_hours=True):
                     _skip_blocked_target(t)
                     continue
                 if confirmed is None:
-                    logger.info("[farm] %s: inactividade não confirmada em tempo real — "
-                                "a re-espiar antes de atacar", name)
+                    logger.info(lm("farm_inactivity_unconfirmed", city=name))
                 if confirmed is True:
                     res = _enqueue_attack(t, est, 0)   # size troops to the realistic remaining loot
                     if res:
@@ -1908,30 +1907,29 @@ def process_farm_targets(session, in_active_hours=True):
                             "enemy_return_at": res["enemy_return_at"],
                             "last_troop_journey": res["troop_journey"],
                         })
-                        logger.info("⚔️ [farm] %s: ataque directo (~%d estimado, sem re-espionagem)", name, est)
+                        logger.info(lm("farm_direct_attack", city=name, est=lm_int(est)))
                         continue
                     # Origin has no free troops/ships right now (still returning) — retry when
                     # they land, don't burn a scout.
                     eta = _ships_back_eta(t, now, session, first_city_id)
                     farm_update(tid, {"state": "IDLE", "next_run_at": eta, "next_action": "attack"})
-                    logger.info("[farm] %s: sem tropas/navios livres na origem — nova tentativa ~%dmin",
-                                name, max(0, (eta - now) // 60))
+                    logger.info(lm("farm_no_units_retry",
+                                   city=name, mins=lm_int(max(0, (eta - now) // 60))))
                     continue
             elif reason == "drained" and int(t.get("last_loot", 0)) >= min_loot:
                 # Scouted loot still looks rich but the target is drained — re-scout instead of
                 # sending a raid that would scrape the bottom (F1).
-                why = ("último regresso real %d" % recent
+                why = (lm("farm_why_last_return", loot=lm_int(recent))
                        if recent is not None and recent < min_loot
-                       else "armazém estimado %d" % est)
-                logger.info("[farm] %s: %s < %d (drenado) — a re-espiar em vez de atacar "
-                            "a última vaga por migalhas", name, why, min_loot)
+                       else lm("farm_why_estimated", loot=lm_int(est)))
+                logger.info(lm("farm_drained_respy", city=name, why=why, min_loot=lm_int(min_loot)))
             elif reason == "stale":
                 # P11.7 freshness guard: intel still looks good but the last scout is too old
                 # (likely a long downtime) — re-scout once before the next direct raid instead
                 # of risking a whole wave on a warehouse a co-plunderer may have emptied offline.
-                logger.info("[farm] %s: último scout há %dmin (> frescura) — a re-espiar antes "
-                            "do próximo ataque directo", name,
-                            (now - int(t.get("last_spy_at", 0) or 0)) // 60)
+                logger.info(lm("farm_stale_respy",
+                               city=name,
+                               mins=lm_int((now - int(t.get("last_spy_at", 0) or 0)) // 60)))
 
             # ── Periodic / first scout ──────────────────────────────────────
             # First contact and fleet targets need the full garrison; a safe target's periodic
@@ -1951,8 +1949,8 @@ def process_farm_targets(session, in_active_hours=True):
                     farm_update(tid, {"state": "SPYING", "spy_dispatched_at": ts,
                                       "last_spy_at": ts, "respy_launched_at": 0,
                                       "force_fresh_spy": 0})
-                    logger.info("[farm] %s: scout manual completo há %dmin (armazém+guarnição+"
-                                "movimentos) — a avaliar sem re-espiar", name, (now - ts) // 60)
+                    logger.info(lm("farm_manual_scout_used",
+                                   city=name, mins=lm_int((now - ts) // 60)))
                     continue
 
             # P11.9: one dispatch per cycle (scout or raid). If spent, hold this scout for the
@@ -1964,18 +1962,18 @@ def process_farm_targets(session, in_active_hours=True):
             spy = _launch_respy(t, need_garrison=need_garrison,
                                 force_fresh=bool(int(t.get("force_fresh_spy", 0) or 0)))
             if spy is None:
-                logger.info("[farm] %s: sem cidade com espiões — nova tentativa em 1h", name)
+                logger.info(lm("farm_no_spy_city", city=name))
                 farm_update(tid, {"next_run_at": now + 3600})
                 continue
             _spent_dispatch()
             farm_update(tid, {"state": "SPYING", "spy_dispatched_at": now,
                               "last_spy_at": now, "respy_launched_at": 0,
                               "force_fresh_spy": 0})
-            tag = "" if need_garrison else " (só armazém)"
+            tag = "" if need_garrison else lm("farm_tag_warehouse_only")
             if spy == "stationed":
-                logger.info("[farm] %s: re-execução nos espiões já estacionados%s", name, tag)
+                logger.info(lm("farm_respy_stationed", city=name, tag=tag))
             else:
-                logger.info("[farm] %s: re-espionagem enviada (%d espião(s))%s", name, spy_agents, tag)
+                logger.info(lm("farm_respy_sent", city=name, spies=lm_int(spy_agents), tag=tag))
             continue
 
         # ── SPYING → evaluate the fresh report ──────────────────────────────
@@ -1999,26 +1997,25 @@ def process_farm_targets(session, in_active_hours=True):
                         farm_update(tid, {"state": "IDLE", "next_run_at": now + wait,
                                           "next_action": "spy", "scout_fail_count": 0,
                                           "force_fresh_spy": 1, "scout_fail_rounds": rounds})
-                        logger.warning("[farm] %s: espionagem falhou %dx seguidas (%s) — ronda "
-                                       "saltada (%dª seguida), nova tentativa em %dh com espiões "
-                                       "novos", name, fails,
-                                       "missão falhada sem perder agentes" if kept else
-                                       "espiões rejeitados / contra-espionagem",
-                                       rounds, wait // 3600)
+                        logger.warning(lm("farm_scout_round_skipped",
+                                          city=name, fails=lm_int(fails),
+                                          reason=lm("farm_reason_kept_agents") if kept else lm("farm_reason_spies_rejected"),
+                                          rounds=lm_int(rounds), hours=lm_int(wait // 3600)))
                     elif kept:
                         # Nobody was caught: the parked spies are fine, the inspection itself
                         # failed. Re-running it minutes later meets the same raised discovery
                         # risk — give it time to decay, longer after each failure.
                         wait = random.randint(*_CLEAN_FAIL_RETRY_RANGE) * 60 * fails
-                        logger.info("[farm] %s: missão falhou sem perder agentes (%d/%d) — "
-                                    "nova tentativa em %dmin", name, fails, _MAX_SCOUT_FAILS,
-                                    wait // 60)
+                        logger.info(lm("farm_scout_failed_kept",
+                                       city=name, fails=lm_int(fails), max=lm_int(_MAX_SCOUT_FAILS),
+                                       mins=lm_int(wait // 60)))
                         farm_update(tid, {"state": "IDLE", "next_run_at": now + wait,
                                           "next_action": "spy", "scout_fail_count": fails})
                     else:
                         wait = random.randint(5, 15) * 60
-                        logger.info("[farm] %s: espião falhou (%d/%d) — nova espionagem em %dmin",
-                                    name, fails, _MAX_SCOUT_FAILS, wait // 60)
+                        logger.info(lm("farm_scout_failed",
+                                       city=name, fails=lm_int(fails), max=lm_int(_MAX_SCOUT_FAILS),
+                                       mins=lm_int(wait // 60)))
                         farm_update(tid, {"state": "IDLE", "next_run_at": now + wait,
                                           "next_action": "spy", "scout_fail_count": fails})
                 elif _spy_is_stuck(t, now):
@@ -2026,14 +2023,14 @@ def process_farm_targets(session, in_active_hours=True):
                     # Release the head now so the queue advances instead of blocking on it for
                     # the full timeout. Short retry, like the failed path.
                     wait = random.randint(5, 15) * 60
-                    logger.info("[farm] %s: espião não chegou a partir — nova espionagem em %dmin", name, wait // 60)
+                    logger.info(lm("farm_spy_never_left", city=name, mins=lm_int(wait // 60)))
                     farm_update(tid, {"state": "IDLE", "next_run_at": now + wait, "next_action": "spy"})
                 elif now - int(t.get("spy_dispatched_at", 0)) > _SPY_TIMEOUT_SECS:
                     # Last-resort backstop only: the mission is still 'live' after 13h, beyond
                     # the espionage machine's own 12h termination. Free the head so the queue
                     # can't freeze. NOT the normal path — a live mission is left to reach
                     # DONE (evaluated above) or FAILED (retried above) on its own.
-                    logger.warning("[farm] %s: espião preso há >13h — a libertar (backstop)", name)
+                    logger.warning(lm("farm_spy_stuck", city=name))
                     farm_update(tid, {"state": "IDLE", "next_run_at": now + interval,
                                       "next_action": "spy"})
                 # else: mission is live and within the backstop → keep waiting. The espionage
@@ -2060,15 +2057,16 @@ def process_farm_targets(session, in_active_hours=True):
                     farm_update(tid, {"state": "IDLE", "next_run_at": now + wait,
                                       "scout_fail_count": 0, "next_action": "spy",
                                       "force_fresh_spy": 1, "scout_fail_rounds": rounds})
-                    logger.warning("[farm] %s: relatório de armazém inutilizável %dx — ronda saltada "
-                                   "(%dª seguida, %dh; o alvo NÃO é dado como drenado)",
-                                   name, tries, rounds, wait // 3600)
+                    logger.warning(lm("farm_warehouse_report_round_skipped",
+                                      city=name, tries=lm_int(tries), rounds=lm_int(rounds),
+                                      hours=lm_int(wait // 3600)))
                 else:
                     wait = random.randint(5, 15) * 60
                     farm_update(tid, {"state": "IDLE", "next_run_at": now + wait,
                                       "scout_fail_count": tries, "next_action": "spy"})
-                    logger.info("[farm] %s: relatório de armazém sem dados válidos (%d/%d) — "
-                                "nova espionagem em %dmin", name, tries, _MAX_SCOUT_FAILS, wait // 60)
+                    logger.info(lm("farm_warehouse_report_invalid",
+                                   city=name, tries=lm_int(tries), max=lm_int(_MAX_SCOUT_FAILS),
+                                   mins=lm_int(wait // 60)))
                 continue
             loot     = sum(int(v or 0) for v in resources.values())
             gres     = m.get("garrisonResult") or {}
@@ -2085,10 +2083,10 @@ def process_farm_targets(session, in_active_hours=True):
                     old_d = max(1, int(t.get("disperse_min", 240) or 240))
                     t["disperse_min"] = learned
                     farm_update(tid, {"disperse_min": learned})
-                    logger.info("[farm] %s: frota inimiga voltou %+dmin face ao previsto — tempo de "
-                                "fuga ajustado %dmin → %dmin", name,
-                                (int(mv["enemyReturnAt"]) - int(t.get("enemy_return_at", 0) or 0)) // 60,
-                                old_d, learned)
+                    logger.info(lm("farm_flee_time_adjusted",
+                                   city=name,
+                                   delta=(int(mv["enemyReturnAt"]) - int(t.get("enemy_return_at", 0) or 0)) // 60,
+                                   old=lm_int(old_d), new=lm_int(learned)))
                 was_safe = int(t.get("is_fleet_target", 0) or 0) == 0
                 t["enemy_return_at"] = int(mv["enemyReturnAt"])
                 # P12.2: a fleet at sea and due back means this IS a fleet target even if the
@@ -2099,8 +2097,7 @@ def process_farm_targets(session, in_active_hours=True):
                 farm_update(tid, {"enemy_return_at": int(mv["enemyReturnAt"]),
                                   "is_fleet_target": 1})
                 if was_safe:
-                    logger.info("[farm] %s: movimentos revelam frota inimiga a regressar — "
-                                "reclassificado como alvo de frota (sem ataque directo)", name)
+                    logger.info(lm("farm_reclassified_fleet_target", city=name))
             # A rejected/absent/FAILED garrison scout carries NO fleet intel — it is not the
             # same as "scouted and saw an empty port". A report only confirms a clean port when
             # it actually COMPLETED ("completada com sucesso" → success=True); a success=False
@@ -2128,8 +2125,8 @@ def process_farm_targets(session, in_active_hours=True):
             if loot < min_loot:
                 # Drained: the target's scouted loot fell below its threshold → disable it
                 # for good and let the queue advance to the next-best target.
-                logger.info("[farm] %s: saque %d < %d — drenado, alvo desactivado",
-                            name, loot, min_loot)
+                logger.info(lm("farm_target_drained",
+                               city=name, loot=lm_int(loot), min_loot=lm_int(min_loot)))
                 try:
                     from telegram_notifier import notify_farm_drained
                     notify_farm_drained(name, t.get("target_player", ""), loot)
@@ -2148,8 +2145,8 @@ def process_farm_targets(session, in_active_hours=True):
                                   "next_action": "spy"})
                 continue
             if combat_ships > max_combat:
-                logger.warning("[farm] %s: %d navios de combate > máximo %d — "
-                               "alvo saltado + alerta", name, combat_ships, max_combat)
+                logger.warning(lm("farm_too_many_warships",
+                                  city=name, ships=lm_int(combat_ships), max=lm_int(max_combat)))
                 try:
                     from telegram_notifier import notify_farm_blocked
                     notify_farm_blocked(name, t.get("target_player", ""), combat_ships)
@@ -2182,9 +2179,9 @@ def process_farm_targets(session, in_active_hours=True):
                 if seen_ships > 0:
                     fields["last_enemy_ships"] = seen_ships
                 farm_update(tid, fields)
-                logger.info("[farm] %s: navios no porto (%d) — passa a alvo de frota (varrimento "
-                            "completo antes de cada ataque)", name,
-                            seen_ships or int(t.get("last_enemy_ships", 0) or 0))
+                logger.info(lm("farm_became_fleet_target",
+                               city=name,
+                               ships=lm_int(seen_ships or int(t.get("last_enemy_ships", 0) or 0))))
 
             # INCOMPLETE SWEEP → never raid on the guess. A target needs a FULL live sweep before
             # troops sail: a completed garrison AND (when requested) a completed movements leg.
@@ -2198,11 +2195,12 @@ def process_farm_targets(session, in_active_hours=True):
                                 or bool(m.get("needMovements")) or never_swept)
             if needs_full_sweep and not (garrison_known and movements_ok):
                 tries = int(t.get("scout_fail_count", 0)) + 1
-                why = ("guarnição rejeitada" if not garrison_known else "movimentos não corridos")
+                why = (lm("farm_why_garrison_rejected") if not garrison_known
+                       else lm("farm_why_movements_not_run"))
                 if garrison_known and m.get("movementsSkipped") == "low_odds":
                     # The movements leg was held back on poor odds. Re-scouting at once only
                     # helps if some city can send spies WITH decoys; otherwise skip the round.
-                    why = "hipóteses dos movimentos abaixo do mínimo"
+                    why = lm("farm_why_movements_low_odds")
                     if not any(_movements_decoys_ok(c) and c.get("safehousePosition") is not None
                                for c in own_cities):
                         tries = _MAX_SCOUT_FAILS
@@ -2211,16 +2209,16 @@ def process_farm_targets(session, in_active_hours=True):
                     farm_update(tid, {"state": "IDLE", "next_run_at": now + wait,
                                       "last_loot": loot, "scout_fail_count": 0,
                                       "next_action": "spy", "scout_fail_rounds": rounds})
-                    logger.warning("[farm] %s: varrimento incompleto %dx (%s) — ronda saltada "
-                                   "(%dª seguida, %dh), não arrisco tropas contra frota não "
-                                   "confirmada", name, tries, why, rounds, wait // 3600)
+                    logger.warning(lm("farm_sweep_round_skipped",
+                                      city=name, tries=lm_int(tries), why=why,
+                                      rounds=lm_int(rounds), hours=lm_int(wait // 3600)))
                 else:
                     wait = random.randint(3, 8) * 60
                     farm_update(tid, {"state": "IDLE", "next_run_at": now + wait,
                                       "last_loot": loot, "scout_fail_count": tries,
                                       "next_action": "spy"})
-                    logger.info("[farm] %s: varrimento incompleto (%s) — re-espionagem em %dmin "
-                                "antes de atacar", name, why, wait // 60)
+                    logger.info(lm("farm_sweep_incomplete",
+                                   city=name, why=why, mins=lm_int(wait // 60)))
                 continue
             # A clean scout clears the failure streak.
             if int(t.get("scout_fail_count", 0)) or int(t.get("scout_fail_rounds", 0) or 0):
@@ -2243,9 +2241,8 @@ def process_farm_targets(session, in_active_hours=True):
                         t["clean_sweeps"] = 0
                         farm_update(tid, {"is_fleet_target": 0, "enemy_return_at": 0,
                                           "clean_sweeps": 0, "last_enemy_ships": 0})
-                        logger.info("[farm] %s: %d varrimentos completos seguidos com o porto limpo "
-                                    "— deixa de ser alvo de frota (volta ao ataque directo)",
-                                    name, streak)
+                        logger.info(lm("farm_fleet_target_demoted",
+                                       city=name, streak=lm_int(streak)))
                     else:
                         t["clean_sweeps"] = streak
                         farm_update(tid, {"clean_sweeps": streak})
@@ -2273,8 +2270,8 @@ def process_farm_targets(session, in_active_hours=True):
                 farm_update(tid, {"state": "IDLE", "next_run_at": eta,
                                   "last_loot": loot, "last_enemy_ships": enemy_ships,
                                   "next_action": "attack"})
-                logger.info("[farm] %s: relatório pronto mas 0 navios — ataque agendado para o regresso (~%dmin)",
-                            name, max(0, (eta - now) // 60))
+                logger.info(lm("farm_report_ready_no_ships",
+                               city=name, mins=lm_int(max(0, (eta - now) // 60))))
                 continue
 
             # Live inactivity check at the coordinates immediately before launching (user
@@ -2297,8 +2294,8 @@ def process_farm_targets(session, in_active_hours=True):
                 # they land and attack directly, no need to re-scout (a fleet target does
                 # re-scout, so it waits longer).
                 eta = _deferred_retry_at(t, enemy_ships)
-                logger.info("[farm] %s: relatório pronto mas sem tropas/navios livres — "
-                            "nova tentativa ~%dmin", name, max(0, (eta - now) // 60))
+                logger.info(lm("farm_report_ready_no_units",
+                               city=name, mins=lm_int(max(0, (eta - now) // 60))))
                 farm_update(tid, {"state": "IDLE", "next_run_at": eta, "last_loot": loot,
                                   "last_enemy_ships": enemy_ships, "next_action": "attack"})
                 continue
@@ -2335,8 +2332,8 @@ def process_farm_targets(session, in_active_hours=True):
                 expected = leaves + _round_trip_secs(t) + 300
                 if expected > return_at + 60:
                     farm_update(tid, {"attack_return_at": expected})
-                    logger.info("[farm] %s: a vaga ainda está na fila de ataques (não saiu) — "
-                                "regresso reestimado para ~%dmin", name, (expected - now) // 60)
+                    logger.info(lm("farm_wave_still_queued",
+                                   city=name, mins=lm_int((expected - now) // 60)))
                 continue
             mv_fresh = _movements_fresh(now)
             # Refine the wake from the actual fleet movement when available
@@ -2349,8 +2346,7 @@ def process_farm_targets(session, in_active_hours=True):
                   and now - int(t.get("last_attack_at", 0)) > _RAID_GRACE_SECS):
                 # The estimate overshot: no movement to/from this target and grace has passed →
                 # troops are already home and ships are free. Don't block the queue any longer.
-                logger.info("[farm] %s: tropas já em casa (sem movimento em curso) — estimativa "
-                            "de regresso era longa demais, a desbloquear a fila", name)
+                logger.info(lm("farm_troops_already_home", city=name))
                 return_at = now
 
             # Pipelined re-spy: scout WHILE the troops are still on their way home (spies
@@ -2377,15 +2373,15 @@ def process_farm_targets(session, in_active_hours=True):
                     _spent_dispatch()
                     farm_update(tid, {"respy_launched_at": now,
                                       "spy_dispatched_at": now, "last_spy_at": now})
-                    logger.info("[farm] %s: re-espionagem antecipada enquanto as tropas regressam (%s%s)",
-                                name, spy, "" if need_garrison else ", só armazém")
+                    logger.info(lm("farm_early_respy",
+                                   city=name, spy=spy,
+                                   scope="" if need_garrison else lm("farm_scope_warehouse_only")))
                 else:
                     # No city has a spy to send. Give the early scout up for this raid (-1):
                     # left at 0 the target stayed "due" for the whole lead window and the farm
                     # pass re-ran on every loop of the sleep; the normal scout follows the return.
                     farm_update(tid, {"respy_launched_at": -1})
-                    logger.info("[farm] %s: sem espiões para a re-espionagem antecipada — fica "
-                                "para depois do regresso", name)
+                    logger.info(lm("farm_early_respy_no_spies", city=name))
                 continue
 
             if now >= return_at:
@@ -2415,10 +2411,8 @@ def process_farm_targets(session, in_active_hours=True):
                         farm_update(tid, {"state": "IDLE", "enabled": 0, "next_action": "spy",
                                           "is_fleet_target": 1, "clean_sweeps": 0,
                                           "swept_at": 0, "respy_launched_at": 0})
-                        logger.warning("[farm] %s: %d regressos VAZIOS seguidos apesar de "
-                                       "varrimentos limpos — alvo PAUSADO (os espiões não vêem o "
-                                       "que faz as tropas voltar; ver o relatório de combate no "
-                                       "jogo antes de o reactivar)", name, empties)
+                        logger.warning(lm("farm_empty_returns_paused",
+                                          city=name, empties=lm_int(empties)))
                         try:
                             from telegram_notifier import notify_farm_empty_returns
                             notify_farm_empty_returns(name, t.get("target_player", ""), empties)
@@ -2429,9 +2423,7 @@ def process_farm_targets(session, in_active_hours=True):
                     farm_update(tid, {"state": "IDLE", "next_run_at": now + delay,
                                       "next_action": "spy", "is_fleet_target": 1,
                                       "clean_sweeps": 0, "respy_launched_at": 0})
-                    logger.warning("[farm] %s: a pilhagem regressou VAZIA (ricochete naval ou "
-                                   "armazém vazio) — alvo tratado como de frota; re-espionagem "
-                                   "completa em %dmin", name, delay // 60)
+                    logger.warning(lm("farm_empty_return", city=name, mins=lm_int(delay // 60)))
                     continue
                 if recent is None and not _attack_was_sent(t):
                     # The raid never left port (deferred for lack of ships, then dropped from the
@@ -2441,18 +2433,16 @@ def process_farm_targets(session, in_active_hours=True):
                     farm_update(tid, {"state": "IDLE", "next_run_at": now + delay,
                                       "next_action": "attack", "respy_launched_at": 0,
                                       "total_raids": max(0, int(t.get("total_raids", 0)) - 1)})
-                    logger.warning("[farm] %s: o ataque nunca saiu (adiado/removido da fila de "
-                                   "ataques) — não é ricochete; nova tentativa em %dmin",
-                                   name, delay // 60)
+                    logger.warning(lm("farm_attack_never_left",
+                                      city=name, mins=lm_int(delay // 60)))
                     continue
                 if recent is None:
                     delay = random.randint(*_RELAUNCH_DELAY_RANGE) * 60
                     farm_update(tid, {"state": "IDLE", "next_run_at": now + delay,
                                       "next_action": "spy", "swept_at": 0,
                                       "respy_launched_at": 0})
-                    logger.warning("[farm] %s: regresso não observado (sem registo de saque nem de "
-                                   "regresso vazio) — varrimento completo antes do próximo ataque, "
-                                   "sem marcar o alvo como de frota; em %dmin", name, delay // 60)
+                    logger.warning(lm("farm_return_not_observed",
+                                      city=name, mins=lm_int(delay // 60)))
                     continue
                 if int(t.get("respy_launched_at", 0)) > 0:
                     # An early re-spy is already in flight/done — normally hand straight to
@@ -2471,12 +2461,11 @@ def process_farm_targets(session, in_active_hours=True):
                             or spy_age > _early_report_max_age_secs()):
                         farm_update(tid, {"state": "IDLE", "next_run_at": now,
                                           "next_action": "spy", "respy_launched_at": 0})
-                        logger.info("[farm] %s: relatório antecipado obsoleto (frota pode ter "
-                                    "regressado / scout com %dmin) — re-espionagem completa "
-                                    "antes de atacar", name, max(0, spy_age // 60))
+                        logger.info(lm("farm_early_report_stale",
+                                       city=name, mins=lm_int(max(0, spy_age // 60))))
                         continue
                     farm_update(tid, {"state": "SPYING", "respy_launched_at": 0})
-                    logger.info("[farm] %s: tropas em casa — a avaliar o relatório antecipado", name)
+                    logger.info(lm("farm_evaluating_early_report", city=name))
                     continue
                 # ── Loop mode (F12): hammer until dry ───────────────────────────
                 # The troops are home with a REAL return recorded (bounce/None handled above).
@@ -2490,8 +2479,8 @@ def process_farm_targets(session, in_active_hours=True):
                     if recent is not None and recent < min_loot:
                         low = int(t.get("low_raids", 0) or 0) + 1
                         if low >= _LOOP_DRY_STRIKES:
-                            logger.info("[loop] %s: %d regressos seguidos < %d — alvo seco, loop terminado",
-                                        name, low, min_loot)
+                            logger.info(lm("loop_target_dry",
+                                           city=name, low=lm_int(low), min_loot=lm_int(min_loot)))
                             try:
                                 from telegram_notifier import notify_farm_drained
                                 notify_farm_drained(name, t.get("target_player", ""), recent)
@@ -2508,8 +2497,9 @@ def process_farm_targets(session, in_active_hours=True):
                                               "low_raids": low, "next_action": "attack"})
                             continue
                         farm_update(tid, {"low_raids": low})
-                        logger.info("[loop] %s: regresso %d < %d (%d/%d para secar)",
-                                    name, recent, min_loot, low, _LOOP_DRY_STRIKES)
+                        logger.info(lm("loop_low_return",
+                                       city=name, loot=lm_int(recent), min_loot=lm_int(min_loot),
+                                       low=lm_int(low), strikes=lm_int(_LOOP_DRY_STRIKES)))
                     elif recent is not None and int(t.get("low_raids", 0) or 0) != 0:
                         farm_update(tid, {"low_raids": 0})   # good haul resets the dry counter
 
@@ -2517,8 +2507,9 @@ def process_farm_targets(session, in_active_hours=True):
                     delay = random.randint(*_LOOP_RELAUNCH_DELAY_RANGE)
                     farm_update(tid, {"state": "IDLE", "next_run_at": now + delay,
                                       "next_action": "spy" if need_spy else "attack"})
-                    logger.info("[loop] %s: próxima vaga em %ds (%s)",
-                                name, delay, "spy" if need_spy else "attack")
+                    logger.info(lm("loop_next_wave",
+                                   city=name, secs=lm_int(delay),
+                                   action="spy" if need_spy else "attack"))
                     continue
 
                 # Safe targets keep bombing until drained (no raid-count cadence); only a
@@ -2527,8 +2518,8 @@ def process_farm_targets(session, in_active_hours=True):
                 delay = random.randint(*_RELAUNCH_DELAY_RANGE) * 60
                 farm_update(tid, {"state": "IDLE", "next_run_at": now + delay,
                                   "next_action": next_action})
-                logger.info("[farm] %s: tropas regressaram — próxima ronda em %dmin (%s)",
-                            name, delay // 60, next_action)
+                logger.info(lm("farm_troops_returned",
+                               city=name, mins=lm_int(delay // 60), action=next_action))
             continue
 
     _log_held()
