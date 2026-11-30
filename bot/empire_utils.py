@@ -1417,6 +1417,295 @@ _LM = {
         "en": " + {n} decoy(s)",
         "pt": " + {n} isca(s)",
     },
+    # ── espionage: mission state machine, recalls, report import (espionage_manager, part 2) ──
+    "espionage_view_not_loaded": {
+        "en": "[espionage] {city}: espionage view did not load ({fails}/{max}) — retrying in {secs}s",
+        "pt": "[espionage] {city}: vista da espionagem não carregou ({fails}/{max}) — nova tentativa em {secs}s",
+    },
+    "espionage_mass_recall_queued": {
+        "en": "[espionage] mass recall: {queued} spy(ies) queued ({farm} kept for the farm, {busy} on a mission)",
+        "pt": "[espionage] recall em massa: {queued} espião(s) enfileirado(s) ({farm} de farm mantidos, {busy} em missão)",
+    },
+    "espionage_import_wait": {
+        "en": "[espionage] waiting {secs}s before fetching reports ({city})",
+        "pt": "[espionage] aguardar {secs}s antes de buscar relatórios ({city})",
+    },
+    "espionage_import_reports_found": {
+        "en": "[espionage] {n} report(s) found",
+        "pt": "[espionage] {n} relatório(s) encontrado(s)",
+    },
+    "espionage_import_done": {
+        "en": "[espionage] import_existing_reports: {imported} imported, {skipped} skipped (failed={failed}, no_coords={no_coords}, off_scan={no_scan}, no_cityId={no_city_id})",
+        "pt": "[espionage] import_existing_reports: {imported} importado(s), {skipped} ignorado(s) (falhados={failed}, sem_coords={no_coords}, fora_scan={no_scan}, sem_cityId={no_city_id})",
+    },
+    "espionage_reuse_worse_odds": {
+        "en": "[espionage] {city}: only {n} spy(ies) stationed (there were {before}) — worse odds than the {success}% of the last attempt, not reusing them",
+        "pt": "[espionage] {city}: só {n} espião(ões) estacionado(s) (eram {before}) — hipóteses piores que os {success}% da última tentativa, não reutilizo",
+    },
+    "espionage_import_no_safehouse": {
+        "en": "[espionage] import_existing_reports: no city with a safehouse",
+        "pt": "[espionage] import_existing_reports: nenhuma cidade com safehouse",
+    },
+    "espionage_import_no_reports": {
+        "en": "[espionage] import_existing_reports: no reports found",
+        "pt": "[espionage] import_existing_reports: nenhum relatório encontrado",
+    },
+    "espionage_import_synthetic_removed": {
+        "en": "[espionage] import: {n} synthetic mission(s) without intel removed",
+        "pt": "[espionage] import: {n} missão(ões) sintética(s) sem intel removida(s)",
+    },
+    "espionage_warehouse_skipped": {
+        "en": "[espionage] {city}: warehouse skipped (farm estimate) — garrison next",
+        "pt": "[espionage] {city}: armazém dispensado (estimativa do farm) — guarnição a seguir",
+    },
+    "espionage_spy_vanished": {
+        "en": "[espionage] {city}: spy vanished → FAILED",
+        "pt": "[espionage] {city}: espião desapareceu → FAILED",
+    },
+    "espionage_waiting_for_agents": {
+        "en": "[espionage] {city}: only {n} of {wanted} agent(s) on site, the rest arrive in {mins}m — waiting",
+        "pt": "[espionage] {city}: só {n} de {wanted} agente(s) no local, resto chega em {mins}m — a aguardar",
+    },
+    "espionage_warehouse_executed": {
+        "en": "[espionage] warehouse mission run → {city}",
+        "pt": "[espionage] missão armazém executada → {city}",
+    },
+    "espionage_warehouse_error": {
+        "en": "[espionage] warehouse {city} → {error}",
+        "pt": "[espionage] armazém {city} → {error}",
+    },
+    "espionage_report_missing_failed": {
+        "en": "[espionage] {city}: report missing after 2h → FAILED",
+        "pt": "[espionage] {city}: relatório ausente após 2h → FAILED",
+    },
+    "espionage_spy_back_before_garrison": {
+        "en": "[espionage] {city}: spy returned before the garrison — DONE (warehouse only)",
+        "pt": "[espionage] {city}: espião regressou antes da garrison — DONE (só armazém)",
+    },
+    "espionage_garrison_executed": {
+        "en": "[espionage] garrison mission run → {city}",
+        "pt": "[espionage] missão garrison executada → {city}",
+    },
+    "espionage_garrison_rejected": {
+        "en": "[espionage] {city}: garrison rejected → DONE with warehouse only",
+        "pt": "[espionage] {city}: garrison rejeitada → DONE com só armazém",
+    },
+    "espionage_garrison_summary": {
+        "en": "[espionage] garrison {city}: {summary}",
+        "pt": "[espionage] garrison {city}: {summary}",
+    },
+    "espionage_garrison_report_missing": {
+        "en": "[espionage] {city}: garrison report missing after 2h → DONE with warehouse only",
+        "pt": "[espionage] {city}: relatório garrison ausente após 2h → DONE com só armazém",
+    },
+    "espionage_spy_back_before_movements": {
+        "en": "[espionage] {city}: spy returned before the movements — DONE (no ETA)",
+        "pt": "[espionage] {city}: espião regressou antes dos movimentos — DONE (sem ETA)",
+    },
+    "espionage_movements_low_odds": {
+        "en": "[espionage] {city}: movements not run — success {success}% below the minimum of {floor}% (spies stay stationed)",
+        "pt": "[espionage] {city}: movimentos não executados — sucesso {success}% abaixo do mínimo de {floor}% (espiões ficam estacionados)",
+    },
+    "espionage_movements_executed": {
+        "en": "[espionage] movements mission run → {city}",
+        "pt": "[espionage] missão movimentos executada → {city}",
+    },
+    "espionage_movements_rejected": {
+        "en": "[espionage] {city}: movements rejected → DONE (no fleet ETA)",
+        "pt": "[espionage] {city}: movimentos rejeitados → DONE (sem ETA da frota)",
+    },
+    "espionage_movements_enemy_returning": {
+        "en": "[espionage] movements {city}: enemy fleet returns in ~{mins}min",
+        "pt": "[espionage] movimentos {city}: frota inimiga regressa em ~{mins}min",
+    },
+    "espionage_movements_port_clear": {
+        "en": "[espionage] movements {city}: no enemy fleet returning (port clear)",
+        "pt": "[espionage] movimentos {city}: sem frota inimiga a regressar (porto limpo)",
+    },
+    "espionage_reuse_no_odds": {
+        "en": "[espionage] {city}: stationed spies have no odds on the movements (origin without decoys) — not reusing them",
+        "pt": "[espionage] {city}: espiões estacionados sem hipóteses nos movimentos (origem sem iscas) — não reutilizo",
+    },
+    "espionage_rerun_stationed": {
+        "en": "[espionage] re-running on the stationed spies ({state}) → {city}, starting from: {leg}",
+        "pt": "[espionage] re-execução nos espiões estacionados ({state}) → {city}, a partir de: {leg}",
+    },
+    "espionage_recalled": {
+        "en": "[espionage] recall {city} — RECALLED{suffix}",
+        "pt": "[espionage] recall {city} — RECALLED{suffix}",
+    },
+    "espionage_mass_recall_no_cities": {
+        "en": "[espionage] mass recall: own_cities.json not found",
+        "pt": "[espionage] recall em massa: own_cities.json não encontrado",
+    },
+    "espionage_recall_reschedule_failed": {
+        "en": "[espionage] rescheduling the recall failed",
+        "pt": "[espionage] reagendar recall falhou",
+    },
+    "espionage_import_no_cities": {
+        "en": "[espionage] import_existing_reports: own_cities.json not found",
+        "pt": "[espionage] import_existing_reports: own_cities.json não encontrado",
+    },
+    "espionage_view_unreachable_failed": {
+        "en": "[espionage] {city}: view unreachable {n}x → FAILED (spy reusable)",
+        "pt": "[espionage] {city}: vista inacessível {n}x → FAILED (espião reutilizável)",
+    },
+    "espionage_warehouse_failed": {
+        "en": "[espionage] warehouse {city} → failed",
+        "pt": "[espionage] armazém {city} → falhou",
+    },
+    "espionage_view_unreachable_warehouse_only": {
+        "en": "[espionage] {city}: view unreachable {n}x → DONE with warehouse only",
+        "pt": "[espionage] {city}: vista inacessível {n}x → DONE com só armazém",
+    },
+    "espionage_garrison_ships_in_port": {
+        "en": "[espionage] garrison {city}: {ships} ship(s) in port — movements skipped (blockade goes first)",
+        "pt": "[espionage] garrison {city}: {ships} navio(s) no porto — movimentos dispensados (bloqueio vai primeiro)",
+    },
+    "espionage_view_unreachable_no_movements": {
+        "en": "[espionage] {city}: view unreachable {n}x → DONE (no movements)",
+        "pt": "[espionage] {city}: vista inacessível {n}x → DONE (sem movimentos)",
+    },
+    "espionage_movements_report_missing": {
+        "en": "[espionage] {city}: movements report missing after 2h → DONE (no ETA)",
+        "pt": "[espionage] {city}: relatório de movimentos ausente após 2h → DONE (sem ETA)",
+    },
+    "espionage_movements_failed_report": {
+        "en": "[espionage] movements {city} → {error} (port not confirmed)",
+        "pt": "[espionage] movimentos {city} → {error} (porto não confirmado)",
+    },
+    "espionage_mass_recall_parser_miss": {
+        "en": "[espionage] mass recall: {city} has {deployed} deployed but the parser saw none — HTML saved to {dump}",
+        "pt": "[espionage] recall em massa: {city} tem {deployed} destacado(s) mas o parser não viu nenhum — HTML gravado em {dump}",
+    },
+    "espionage_mass_recall_no_city_id": {
+        "en": "[espionage] mass recall: entry without cityId ({city}) — skipping",
+        "pt": "[espionage] recall em massa: entrada sem cityId ({city}) — a saltar",
+    },
+    "espionage_recall_exception": {
+        "en": "[espionage] recall exception → {city}",
+        "pt": "[espionage] recall excepção → {city}",
+    },
+    "espionage_recall_queue_cleanup_failed": {
+        "en": "[espionage] cleaning the recall queue failed",
+        "pt": "[espionage] limpeza da fila de recall falhou",
+    },
+    "espionage_step_failed": {
+        "en": "[espionage] {step} failed",
+        "pt": "[espionage] {step} falhou",
+    },
+    "espionage_no_arrival_failed": {
+        "en": "[espionage] {city}: no arrival after 3h → FAILED",
+        "pt": "[espionage] {city}: sem chegada após 3h → FAILED",
+    },
+    "espionage_warehouse_not_run": {
+        "en": "[espionage] {city}: warehouse did not run (re-render without feedback) → FAILED (spy still stationed, reusable)",
+        "pt": "[espionage] {city}: warehouse não executou (re-render sem feedback) → FAILED (espião continua estacionado, reutilizável)",
+    },
+    "espionage_garrison_ready": {
+        "en": "[espionage] garrison {city} ready — movements in {secs}s (fleet ETA)",
+        "pt": "[espionage] garrison {city} pronta — movimentos em {secs}s (ETA da frota)",
+    },
+    "espionage_movements_report_not_seen": {
+        "en": "[espionage] {city}: movements report did not show up in 2h → DONE (no movements)",
+        "pt": "[espionage] {city}: relatório de movimentos não apareceu em 2h → DONE (sem movimentos)",
+    },
+    "espionage_recall_html_failed": {
+        "en": "[espionage] recall: error getting the HTML of {city}",
+        "pt": "[espionage] recall: erro ao obter HTML de {city}",
+    },
+    "espionage_recall_sent_unparsed": {
+        "en": "[espionage] recall sent (unparseable answer) → {city}",
+        "pt": "[espionage] recall enviado (resposta não parseável) → {city}",
+    },
+    "espionage_warehouse_rejected_failed": {
+        "en": "[espionage] {city}: warehouse rejected {n}x → FAILED",
+        "pt": "[espionage] {city}: warehouse rejeitado {n}x → FAILED",
+    },
+    "espionage_warehouse_rejected_retry": {
+        "en": "[espionage] {city}: warehouse rejected (attempt {n}/{max}) — new attempt in {secs}s (spy stationed)",
+        "pt": "[espionage] {city}: warehouse rejeitado (tentativa {n}/{max}) — novo attempt em {secs}s (espião estacionado)",
+    },
+    "espionage_warehouse_done_safe": {
+        "en": "[espionage] warehouse {city}: total {total} — warehouse only (safe target), DONE",
+        "pt": "[espionage] armazém {city}: total {total} — só-armazém (alvo seguro), DONE",
+    },
+    "espionage_warehouse_threshold_met": {
+        "en": "[espionage] warehouse {city}: total {total} — threshold met, garrison in {secs}s",
+        "pt": "[espionage] armazém {city}: total {total} — threshold atingido, garrison em {secs}s",
+    },
+    "espionage_warehouse_below_farm": {
+        "en": "[espionage] warehouse {city}: total {total} — below the threshold, farm target: the farm decides",
+        "pt": "[espionage] armazém {city}: total {total} — abaixo do limiar, alvo do farm: decisão fica com o farm",
+    },
+    "espionage_warehouse_below_done": {
+        "en": "[espionage] warehouse {city}: total {total} — threshold not met, DONE",
+        "pt": "[espionage] armazém {city}: total {total} — threshold não atingido, DONE",
+    },
+    "espionage_recall_error": {
+        "en": "[espionage] recall error → {city}: {error}",
+        "pt": "[espionage] recall erro → {city}: {error}",
+    },
+    "espionage_still_travelling": {
+        "en": "[espionage] {city} still travelling — arrival updated: +{mins}m",
+        "pt": "[espionage] {city} ainda em viagem — chegada actualizada: +{mins}m",
+    },
+    "espionage_recall_below_threshold": {
+        "en": "[espionage] recall queued → {city} (threshold not met)",
+        "pt": "[espionage] recall queued → {city} (threshold não atingido)",
+    },
+    "espionage_recall_accepted": {
+        "en": "[espionage] recall accepted → {city} (spy={spy})",
+        "pt": "[espionage] recall aceite → {city} (spy={spy})",
+    },
+    "espionage_recall_no_feedback_dropped": {
+        "en": "[espionage] recall: no provideFeedback after {n} attempts → {city} — removing",
+        "pt": "[espionage] recall: sem provideFeedback após {n} tentativas → {city} — a remover",
+    },
+    "espionage_recall_no_feedback": {
+        "en": "[espionage] recall without provideFeedback → {city} raw={raw}",
+        "pt": "[espionage] recall sem provideFeedback → {city} raw={raw}",
+    },
+    "espionage_recall_already_home": {
+        "en": "[espionage] recall: spy already home → {city}",
+        "pt": "[espionage] recall: espião já em casa → {city}",
+    },
+    "espionage_recall_too_many_attempts": {
+        "en": "[espionage] recall: too many attempts → {city} types={types} — removing",
+        "pt": "[espionage] recall: demasiadas tentativas → {city} types={types} — a remover",
+    },
+    "espionage_recall_refused": {
+        "en": "[espionage] recall refused → {city} types={types} (attempt {n})",
+        "pt": "[espionage] recall recusado → {city} types={types} (tentativa {n})",
+    },
+    "espionage_garrison_units": {
+        "en": "{units} unit(s) in {types} type(s)",
+        "pt": "{units} unidade(s) em {types} tipo(s)",
+    },
+    "espionage_garrison_no_troops": {
+        "en": "no troops",
+        "pt": "sem tropas",
+    },
+    "espionage_recall_queued_suffix": {
+        "en": ", recall game request queued",
+        "pt": ", recall game request queued",
+    },
+    "espionage_recall_no_origin_suffix": {
+        "en": " (no origin/position)",
+        "pt": " (sem origin/position)",
+    },
+    "espionage_leg_warehouse": {
+        "en": "warehouse",
+        "pt": "armazém",
+    },
+    "espionage_leg_garrison": {
+        "en": "garrison",
+        "pt": "guarnição",
+    },
+    "espionage_leg_movements": {
+        "en": "movements",
+        "pt": "movimentos",
+    },
     "queue_paused": {
         "en": "[pause] paused — build queue skipped",
         "pt": "[pause] em pausa — fila de construção ignorada",
