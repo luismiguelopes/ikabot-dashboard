@@ -9,7 +9,7 @@ import time
 import uuid
 
 import settings_registry
-from empire_utils import LOGS_DIR, logger, active_elapsed, save_capture, atomic_write_json
+from empire_utils import LOGS_DIR, lm, lm_int, logger, active_elapsed, save_capture, atomic_write_json
 from espionage_parsers import (
     _parse_safehouse_page, _parse_active_spy_missions, _parse_arrival_countdown,
     _parse_spy_session_id, _parse_reports_from_html, _parse_garrison_troops,
@@ -114,17 +114,18 @@ def _auto_mark_ignored(city_id, player_name, island_x, island_y, note):
             from db_manager import escalate_ignore
             res = escalate_ignore(mark_key, player_id, str(island_x), str(island_y),
                                   note, expiry_days, permanent_after)
-            logger.info("[espionage] auto-ignorar %s (%s) — %s [strike %d/%d, %s]",
-                        player_name, city_id, note, res["count"], permanent_after,
-                        "permanente" if res["permanent"] else f"reavalia em {expiry_days}d")
+            logger.info(lm("espionage_auto_ignore",
+                           player=player_name, city_id=city_id, note=note,
+                           strike=lm_int(res["count"]), max=lm_int(permanent_after),
+                           mode=lm("espionage_ignore_permanent") if res["permanent"] else lm("espionage_ignore_reassess", days=expiry_days)))
             return
         except Exception:
             # The database is the only store for marks (the JSON fallback wrote to a file the
             # bot never read back, so the two drifted apart).
-            logger.error("[espionage] auto-ignorar %s (%s) não ficou gravado", player_name,
-                         city_id, exc_info=True)
+            logger.error(lm("espionage_auto_ignore_not_saved",
+                            player=player_name, city_id=city_id), exc_info=True)
     except Exception:
-        logger.warning("[espionage] _auto_mark_ignored falhou", exc_info=True)
+        logger.warning(lm("espionage_auto_mark_failed"), exc_info=True)
 
 
 # ── Persistence helpers ───────────────────────────────────────────────────────
@@ -137,7 +138,7 @@ def _load_missions():
         from db_manager import missions_load
         return missions_load()
     except Exception:
-        logger.error("[espionage] leitura das missões falhou", exc_info=True)
+        logger.error(lm("espionage_missions_read_failed"), exc_info=True)
         return {"missions": [], "_base": {}}
 
 
@@ -212,7 +213,7 @@ def _dispatch_queue_items():
         from db_manager import queue_items
         return queue_items(SPY_DISPATCH_QUEUE)
     except Exception:
-        logger.error("[espionage] leitura da fila de dispatch falhou", exc_info=True)
+        logger.error(lm("espionage_dispatch_queue_read_failed"), exc_info=True)
         return []
 
 
@@ -221,7 +222,7 @@ def _recall_queue_items():
         from db_manager import queue_items
         return queue_items(RECALL_QUEUE)
     except Exception:
-        logger.error("[espionage] leitura da fila de recall falhou", exc_info=True)
+        logger.error(lm("espionage_recall_queue_read_failed"), exc_info=True)
         return []
 
 
@@ -232,7 +233,7 @@ def _queue_recall(item):
         queue_add(RECALL_QUEUE, item)
         return True
     except Exception:
-        logger.error("[espionage] enfileirar recall falhou", exc_info=True)
+        logger.error(lm("espionage_recall_enqueue_failed"), exc_info=True)
         return False
 
 
@@ -330,8 +331,8 @@ def _sync_active_spy_missions(active_entries, origin_city_id):
                 if countdown and (missions[match_idx].get("executeAfter") or 0) < now + countdown:
                     arrival_ts = now + countdown
                     missions[match_idx]["executeAfter"] = arrival_ts + random.randint(5, 15) * 60
-                    logger.info("[espionage] sync: countdown para %s: +%dm",
-                                m.get("targetCityName", "?"), countdown // 60)
+                    logger.info(lm("espionage_sync_countdown",
+                                   city=m.get("targetCityName", "?"), mins=lm_int(countdown // 60)))
                     changed = True
         elif not known:
             # Espião manualmente despachado — criar missão sintética
@@ -361,8 +362,8 @@ def _sync_active_spy_missions(active_entries, origin_city_id):
                 "result":                 None,
                 "syntheticFromSafehouse": True,
             })
-            logger.info("[espionage] sync: espião manual detectado → %s [%s:%s] estado=%s",
-                        entry.get("cityName") or "?", ex, ey, estate)
+            logger.info(lm("espionage_sync_manual_spy",
+                           city=entry.get("cityName") or "?", x=ex, y=ey, state=estate))
             changed = True
 
     if changed:
@@ -382,7 +383,7 @@ def fetch_spy_counts(session):
         with open(OWN_CITIES_PATH) as f:
             cities = json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
-        logger.warning("[espionage] own_cities.json não encontrado — a saltar fetch_spy_counts")
+        logger.warning(lm("espionage_own_cities_missing"))
         return
 
     results = {}
@@ -393,12 +394,12 @@ def fetch_spy_counts(session):
         position  = city.get("safehousePosition")
 
         if position is None:
-            logger.info("[espionage] %s sem posição de espionagem — a saltar", city_name)
+            logger.info(lm("espionage_no_safehouse", city=city_name))
             continue
 
         if not first:
             delay = random.randint(5, 15)
-            logger.debug("[espionage] aguardar %ds antes de consultar safehouse de %s", delay, city_name)
+            logger.debug(lm("espionage_wait_before_safehouse", secs=lm_int(delay), city=city_name))
             time.sleep(delay)
         else:
             time.sleep(random.randint(3, 8))
@@ -412,17 +413,17 @@ def fetch_spy_counts(session):
             active = _parse_active_spy_missions(html_content)
             if active:
                 _sync_active_spy_missions(active, city_id)
-        logger.debug("[espionage] safehouse %s: %s em defesa, %s destacado(s), %s em treino",
-                     city_name, counts.get("inDefense"), counts.get("deployed"),
-                     counts.get("inTraining"))
+        logger.debug(lm("espionage_safehouse_counts",
+                        city=city_name, defense=counts.get("inDefense"),
+                        deployed=counts.get("deployed"), training=counts.get("inTraining")))
         results[city_id] = counts
 
     data = {"lastUpdated": int(time.time()), "byCityId": results}
     _save_spy_counts(data)
     tot_dep = sum(int(c.get("deployed") or 0) for c in results.values())
     tot_def = sum(int(c.get("inDefense") or 0) for c in results.values())
-    logger.info("[espionage] Safehouses: %d espião(ões) destacado(s), %d em defesa (%d cidades)",
-                tot_dep, tot_def, len(results))
+    logger.info(lm("espionage_safehouses_summary",
+                   deployed=lm_int(tot_dep), defense=lm_int(tot_def), cities=lm_int(len(results))))
 
 
 # ── In-field count (fallback when spy_counts.json is stale) ──────────────────
@@ -460,7 +461,7 @@ def process_dispatch_queue(session):
     """
     settings = _load_espionage_settings()
     if not settings.get("processingEnabled", True):
-        logger.info("[espionage] processamento de espias desactivado — a ignorar dispatch queue")
+        logger.info(lm("espionage_processing_disabled"))
         return
     pending = _dispatch_queue_items()
     if not pending:
@@ -472,7 +473,7 @@ def process_dispatch_queue(session):
     for i, item in enumerate(pending):
         if i > 0:
             delay = random.randint(15, 35)
-            logger.debug("[espionage] aguardar %ds antes do próximo dispatch", delay)
+            logger.debug(lm("espionage_wait_before_dispatch", secs=lm_int(delay)))
             time.sleep(delay)
 
         # Each item is removed as soon as it has been handled — whatever happened to it. The
@@ -481,8 +482,7 @@ def process_dispatch_queue(session):
         try:
             spy_data = _dispatch_item(session, item, spy_data)
         except Exception as exc:
-            logger.error("[espionage] item da fila de dispatch inválido ou a falhar — removido: %r",
-                         item, exc_info=True)
+            logger.error(lm("espionage_dispatch_item_invalid", item=item), exc_info=True)
             try:
                 _append_failed_mission(item, "Despacho falhou: %s" % exc)
             except Exception:
@@ -492,7 +492,7 @@ def process_dispatch_queue(session):
                 from db_manager import queue_remove
                 queue_remove(SPY_DISPATCH_QUEUE, [item.get("id")])
             except Exception:
-                logger.error("[espionage] remoção do item da fila de dispatch falhou", exc_info=True)
+                logger.error(lm("espionage_dispatch_item_remove_failed"), exc_info=True)
 
 
 def _dispatch_item(session, item, spy_data):
@@ -511,8 +511,8 @@ def _dispatch_item(session, item, spy_data):
         for m in active_missions
     )
     if already_active:
-        logger.info("[espionage] espião já activo para %s (%s) — dispatch ignorado",
-                    item["targetPlayerName"], item["targetCityName"])
+        logger.info(lm("espionage_spy_already_active",
+                       player=item["targetPlayerName"], city=item["targetCityName"]))
         return spy_data
 
     # Reactivation guard: never send spies to a target whose owner is active again.
@@ -532,15 +532,16 @@ def _dispatch_item(session, item, spy_data):
                 "target_player":    item.get("targetPlayerName", ""),
             })
         except Exception:
-            logger.warning("[espionage] confirmação de inactividade falhou para %s — a continuar",
-                           item.get("targetCityName", target_cid), exc_info=True)
+            logger.warning(lm("espionage_inactivity_check_failed",
+                              city=item.get("targetCityName", target_cid)), exc_info=True)
             confirmed = None
         if confirmed is False or confirmed == "vacation":
             reason = ("Jogador em férias — infiltração recusada pelo jogo"
                       if confirmed == "vacation"
                       else "Jogador já não está inactivo — espiões não enviados (teriam sido capturados)")
-            logger.warning("[espionage] %s (%s): %s — dispatch cancelado",
-                           item["targetPlayerName"], item["targetCityName"], reason)
+            logger.warning(lm("espionage_dispatch_cancelled",
+                              player=item["targetPlayerName"], city=item["targetCityName"],
+                              reason=reason))
             _append_failed_mission(item, reason)
             return spy_data
 
@@ -553,15 +554,15 @@ def _dispatch_item(session, item, spy_data):
     if dispatchable is not None and dispatchable < num_agents:
         if dispatchable >= 1:
             # Envia com os que houver em vez de falhar a missão inteira.
-            logger.info("[espionage] %s (%s): pedidos %d agentes, só há %d na cidade "
-                        "— a enviar com %d",
-                        item["targetPlayerName"], item["targetCityName"],
-                        num_agents, dispatchable, dispatchable)
+            logger.info(lm("espionage_dispatch_fewer_agents",
+                           player=item["targetPlayerName"], city=item["targetCityName"],
+                           requested=lm_int(num_agents), available=lm_int(dispatchable),
+                           sending=lm_int(dispatchable)))
             num_agents = dispatchable
         else:
             error = f"Espiões insuficientes: {dispatchable} na cidade, {num_agents} pedidos"
-            logger.warning("[espionage] pre-check falhou para %s: %s",
-                           item["targetPlayerName"], error)
+            logger.warning(lm("espionage_precheck_failed",
+                              player=item["targetPlayerName"], error=error))
             _append_failed_mission(item, error)
             return spy_data
 
@@ -590,8 +591,8 @@ def _dispatch_item(session, item, spy_data):
                 entry[key] = max(0, entry[key] - num_agents)
     else:
         _append_failed_mission(item, result)
-        logger.warning("[espionage] dispatch falhou → guardado como FAILED para %s: %s",
-                       item["targetPlayerName"], result)
+        logger.warning(lm("espionage_dispatch_failed_saved",
+                          player=item["targetPlayerName"], result=result))
         # type=11 = sem espiões; actualizar cache em disco e em memória
         if "type=10" not in result and "11" in result:
             counts_data = _load_spy_counts()
@@ -600,7 +601,7 @@ def _dispatch_item(session, item, spy_data):
             entry["available"] = 0
             _save_spy_counts(counts_data)
             spy_data = counts_data["byCityId"]
-            logger.info("[espionage] spy_counts invalidados para cidade %s após type=11", origin_id)
+            logger.info(lm("espionage_spy_counts_invalidated", city_id=origin_id))
     return spy_data
 
 
@@ -698,8 +699,9 @@ def _dispatch_spy(session, origin_city_id, target_city_id, target_island_id,
             # long updateGlobalData blob, so a truncated raw dump never reached it (we spent days
             # seeing only "types=[11, 11]" with no reason).
             reason = " | ".join(t for t in feedback_texts if t) or "sem texto"
-            logger.warning("[espionage] dispatch falhou para %s (%s) — types=%s motivo: %s",
-                           target_player_name, target_city_name, feedback_types, reason)
+            logger.warning(lm("espionage_dispatch_failed",
+                              player=target_player_name, city=target_city_name,
+                              types=feedback_types, reason=reason))
             return False, f"Servidor rejeitou o dispatch (tipos {feedback_types}): {reason}"
     except Exception as e:
         logger.error("[espionage] dispatch exception: %s", e)
@@ -751,20 +753,20 @@ def _dispatch_spy(session, origin_city_id, target_city_id, target_island_id,
                 arrival_ts = int(time.time()) + countdown_secs
                 jitter = random.randint(30, 90) if fast else random.randint(5, 15) * 60
                 mission["executeAfter"] = arrival_ts + jitter
-                logger.info("[espionage] chegada de %s em ~%dm → executar em %dm total",
-                            target_city_name, countdown_secs // 60,
-                            (countdown_secs + jitter) // 60)
+                logger.info(lm("espionage_arrival_eta",
+                               city=target_city_name, mins=lm_int(countdown_secs // 60),
+                               total_mins=lm_int((countdown_secs + jitter) // 60)))
             else:
-                logger.debug("[espionage] countdown não encontrado na HTML — usará polling normal")
+                logger.debug(lm("espionage_countdown_not_found"))
         except Exception as e:
-            logger.debug("[espionage] fetch pós-dispatch falhou: %s", e)
+            logger.debug(lm("espionage_post_dispatch_fetch_failed", error=e))
 
     data = _load_missions()
     data["missions"].append(mission)
     _save_missions(data)
 
-    logger.info("[espionage] %d espião(s) despachado(s) → %s (%s)",
-                num_agents, target_player_name, target_city_name)
+    logger.info(lm("espionage_dispatched",
+                   n=lm_int(num_agents), player=target_player_name, city=target_city_name))
     return True, mission
 
 
@@ -798,7 +800,8 @@ def _fetch_spy_missions_view(session, origin_city_id, target_city_id, position):
         resp = session.get(url)
         resp_data = json.loads(resp, strict=False)
     except Exception as e:
-        logger.error("[espionage] GET spyMissions %s→%s falhou: %s", origin_city_id, target_city_id, e)
+        logger.error(lm("espionage_spy_missions_get_failed",
+                        origin=origin_city_id, target=target_city_id, error=e))
         return None, None
 
     html = ""
@@ -817,7 +820,7 @@ def _fetch_spy_missions_view(session, origin_city_id, target_city_id, position):
         else:
             _view_params.pop(key, None)
     except Exception:
-        logger.debug("[espionage] parâmetros da missão ilegíveis", exc_info=True)
+        logger.debug(lm("espionage_mission_params_unreadable"), exc_info=True)
 
     spy_count = 0
     for entry in resp_data:
@@ -1010,17 +1013,19 @@ def _mission_loadout(m, spy_count, mission_type, leg):
                                 int(settings.get("spyTargetSuccess", 90)), max_decoys)
     if plan:
         agents, decoys, success, risk = plan
-        logger.info("[espionage] %s: %s com %d agente(s)%s — sucesso %d%%, risco %.1f%% "
-                    "(%d estacionado(s))", m.get("targetCityName", "?"), leg, agents,
-                    (" + %d isca(s)" % decoys) if decoys else "", round(success), risk, spy_count)
+        logger.info(lm("espionage_loadout",
+                       city=m.get("targetCityName", "?"), leg=leg, agents=lm_int(agents),
+                       decoys=lm("espionage_decoys", n=lm_int(decoys)) if decoys else "",
+                       success=lm_int(round(success)), risk=risk, stationed=lm_int(spy_count)))
         odds = dict(m.get("legOdds") or {})
         odds[str(mission_type)] = {"success": round(success), "stationed": int(spy_count)}
         m["legOdds"] = odds
         return agents, decoys, success
     if spy_count >= want:
         return want, 0, None
-    logger.warning("[espionage] %s: %s com %d agente(s) em vez de %d — só %d estacionado(s)",
-                   m.get("targetCityName", "?"), leg, spy_count, want, spy_count)
+    logger.warning(lm("espionage_loadout_capped",
+                      city=m.get("targetCityName", "?"), leg=leg, agents=lm_int(spy_count),
+                      wanted=lm_int(want), stationed=lm_int(spy_count)))
     return spy_count, 0, None
 
 
@@ -1092,15 +1097,16 @@ def _execute_spy_mission(session, origin_city_id, target_city_id, position,
             save_capture("spy_execute_rejected.json", resp)
             if _is_cheat_flag(_last_execute_feedback):
                 # The game logs IP + player id for this one: never retry the same call.
-                logger.error("[espionage] executeMission tipo=%d (%d agente(s)) marcado como BATOTA "
-                             "pelo jogo — pedido não será repetido: %s",
-                             mission_type, int(num_agents or 0), _last_execute_feedback)
+                logger.error(lm("espionage_execute_cheating",
+                                mission=lm_int(mission_type), agents=int(num_agents or 0),
+                                feedback=_last_execute_feedback))
                 return False, "cheat_flag"
-            logger.warning("[espionage] executeMission tipo=%d rejeitado — types=%s motivo: %s",
-                           mission_type, types, _last_execute_feedback)
+            logger.warning(lm("espionage_execute_rejected",
+                              mission=lm_int(mission_type), types=types,
+                              reason=_last_execute_feedback))
             return False, "rejected"
-        logger.warning("[espionage] executeMission tipo=%d sem feedback (re-render, missão não executou) — raw: %s",
-                       mission_type, resp[:300])
+        logger.warning(lm("espionage_execute_no_feedback",
+                          mission=lm_int(mission_type), raw=resp[:300]))
         return False, "no_feedback"
     except Exception as e:
         logger.error("[espionage] executeMission exception: %s", e)
@@ -1170,8 +1176,9 @@ def _alert_agent_losses(reports):
             lost, sent = r.get("lostAgents"), r.get("sentAgents")
             if not lost or not sent or (r.get("failed") and lost >= sent):
                 continue
-            logger.warning("[espionage] %s: %d de %d agente(s) perdido(s) — %s",
-                           r.get("targetCityName") or "?", lost, sent, r.get("subject") or "")
+            logger.warning(lm("espionage_agents_lost_report",
+                              city=r.get("targetCityName") or "?", lost=lm_int(lost),
+                              sent=lm_int(sent), subject=r.get("subject") or ""))
             try:
                 from telegram_notifier import notify_spy_agents_lost
                 notify_spy_agents_lost(r.get("targetCityName") or "?", r.get("targetOwner") or "",
@@ -1271,8 +1278,9 @@ def _apply_agent_losses(mission, report):
     lost = min(int(lost), int(sent))
     mission["lostAgents"] = int(mission.get("lostAgents", 0) or 0) + lost
     mission["numAgents"] = max(0, int(sent) - lost)
-    logger.info("[espionage] %s: %d de %d agente(s) perdido(s) — ficam %d",
-                mission.get("targetCityName", "?"), lost, sent, mission["numAgents"])
+    logger.info(lm("espionage_agents_lost_left",
+                   city=mission.get("targetCityName", "?"), lost=lm_int(lost), sent=lm_int(sent),
+                   left=lm_int(mission["numAgents"])))
     return lost
 
 
@@ -1315,7 +1323,7 @@ def _fetch_reports_page(session, origin_city_id, position, offset=0):
         resp = session.get(url)
         resp_data = json.loads(resp, strict=False)
     except Exception as e:
-        logger.error("[espionage] GET reports tab falhou: %s", e)
+        logger.error(lm("espionage_reports_tab_get_failed", error=e))
         return ""
 
     html = ""
@@ -1327,7 +1335,7 @@ def _fetch_reports_page(session, origin_city_id, position, offset=0):
             break
 
     if not html:
-        logger.warning("[espionage] reports tab: sem HTML no changeView")
+        logger.warning(lm("espionage_reports_tab_no_html"))
     elif not offset:
         save_capture("spy_reports_tab.html", html)
     return html
@@ -1367,8 +1375,7 @@ def _fetch_reports_html(session, origin_city_id, position, baseline=None):
         page = _fetch_reports_page(session, origin_city_id, position, offset)
         if not page:
             break
-        logger.debug("[espionage] aba de relatórios: página %d lida (id-base %s ainda não "
-                     "alcançado)", pages + 1, baseline)
+        logger.debug(lm("espionage_reports_page_read", page=lm_int(pages + 1), baseline=baseline))
         html += page
         pages += 1
     return html
@@ -1478,8 +1485,9 @@ def check_spy_arrivals(session):
             # travelling — not arrived yet (25/11: executed early, game flagged it as cheating).
             jitter = random.randint(30, 90) if m.get("fast") else random.randint(5, 15) * 60
             missions[i]["executeAfter"] = int(now) + countdown + jitter
-            logger.info("[espionage] %s: %d agente(s) antigo(s) no local, os novos chegam em %dm",
-                        m["targetCityName"], spy_count, countdown // 60)
+            logger.info(lm("espionage_old_agents_on_site",
+                           city=m["targetCityName"], n=lm_int(spy_count),
+                           mins=lm_int(countdown // 60)))
             changed = True
         elif spy_count > 0:
             spy_id = _parse_spy_session_id(html)
@@ -1492,9 +1500,9 @@ def check_spy_arrivals(session):
             if not execute_after:
                 offset = random.randint(30, 90) if m.get("fast") else random.randint(5, 15) * 60
                 missions[i]["executeAfter"] = int(now) + offset
-            logger.info("[espionage] espiões chegaram a %s (spy_id=%s) — executar em %dmin",
-                        m["targetCityName"], spy_id,
-                        max(0, (missions[i]["executeAfter"] - int(now)) // 60))
+            logger.info(lm("espionage_spies_arrived",
+                           city=m["targetCityName"], spy_id=spy_id,
+                           mins=lm_int(max(0, (missions[i]["executeAfter"] - int(now)) // 60))))
             changed = True
         elif active_elapsed(m.get("dispatchedAt", 0), now) > _SPY_ARRIVAL_TIMEOUT_SECS:  # B7: discounts downtime
             missions[i]["state"] = "FAILED"
