@@ -22,7 +22,6 @@ BOT_DIR = pathlib.Path(__file__).resolve().parent.parent / "bot"
 # the test fails if a listed module no longer has Portuguese log text.
 PENDING_MODULES = {
     "espionage_manager.py",
-    "farm_manager.py",
 }
 
 _LOG_METHODS = {"debug", "info", "warning", "error", "exception", "critical", "log"}
