@@ -259,6 +259,51 @@ def test_failed_attempt_logged_with_error(monkeypatch, tmp_path):
     assert "inactivo" in log[0]["error"]
 
 
+def test_attack_log_records_the_ships_actually_sent(monkeypatch, tmp_path):
+    """A raid sized for 386 ships that left with 308 (capped to the free ships) must be
+    logged as 308 — the history showed the requested count."""
+    _setup_db(tmp_path)
+    now = int(time.time())
+    _add_attacks([{"id": "due1", "dispatchAfter": now - 10, "transporters": 386,
+                   "targetPlayerName": "P", "targetCityName": "C"}])
+
+    def fake_send(session, item):
+        am._last_sent_transporters = 308
+        return True
+
+    monkeypatch.setattr(am, "_dispatch_attack", fake_send)
+    am.process_attack_queue(session=None, in_active_hours=True)
+
+    log = db_manager.get_attack_log()
+    assert len(log) == 1
+    assert log[0]["transporters"] == 308
+
+
+def test_sent_ship_count_does_not_leak_into_the_next_item(monkeypatch, tmp_path):
+    """The second item's sender doesn't report a count (e.g. a fleet): it falls back to the
+    item's own value, never the previous dispatch's."""
+    _setup_db(tmp_path)
+    now = int(time.time())
+    _add_attacks([{"id": "a1", "dispatchAfter": now - 20, "transporters": 386,
+                   "targetPlayerName": "P", "targetCityName": "C"},
+                  {"id": "a2", "dispatchAfter": now - 10, "transporters": 0,
+                   "missionType": "fleet", "targetPlayerName": "Q", "targetCityName": "D"}])
+    sent = {"a1": 308}
+
+    def fake_send(session, item):
+        if item["id"] in sent:
+            am._last_sent_transporters = sent[item["id"]]
+        return True
+
+    monkeypatch.setattr(am, "_dispatch_attack", fake_send)
+    monkeypatch.setattr(am, "_blockade_lacks_trade_ships", lambda *a, **k: False)
+    monkeypatch.setattr(am.time, "sleep", lambda s: None)
+    am.process_attack_queue(session=None, in_active_hours=True)
+
+    by_player = {row["target_player"]: row["transporters"] for row in db_manager.get_attack_log()}
+    assert by_player == {"P": 308, "Q": 0}
+
+
 # ── has_due_recalls ───────────────────────────────────────────────────────────
 
 def test_has_due_recalls_true_without_next_attempt(tmp_path):

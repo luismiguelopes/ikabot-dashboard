@@ -231,6 +231,12 @@ def _change_to_origin_city(session, ikabot_config, origin_id):
 # Last rejection text from the game — read by _log_attack_attempt right after a dispatch
 _last_feedback_text = ""
 
+# Transport ships actually put in the last dispatch's POST (after capping to the free ships),
+# or None when the sender didn't set it — read by _log_attack_attempt so the history records
+# what was sent, not what the item asked for (a raid sized for 386 ships that left with 308
+# was logged as 386).
+_last_sent_transporters = None
+
 
 def _parse_attack_feedback(resp, function, ikabot_config):
     """Parse an attack POST response: refresh CSRF token, return True on type=10.
@@ -277,7 +283,8 @@ def _log_attack_attempt(item, ok, source=None):
             "targetType":   item.get("targetType", "enemy"),
             "source":       source,
             "units":        item.get("units"),
-            "transporters": item.get("transporters", 0),
+            "transporters": (_last_sent_transporters if _last_sent_transporters is not None
+                             else item.get("transporters", 0)),
             "success":      ok,
             "error":        None if ok else (_last_feedback_text or "dispatch falhou"),
         })
@@ -368,6 +375,9 @@ def _send_army_plunder(session, origin_id, target_id, island_id, units, transpor
         logger.info(lm("attack_plunder_deferred_min", free=int(capped), min=int(min_transporters),
                        requested=int(transporters)))
         return _DEFER
+
+    global _last_sent_transporters
+    _last_sent_transporters = capped
 
     _change_to_origin_city(session, ikabot_config, origin_id)
 
@@ -529,7 +539,8 @@ def _send_deploy(session, origin_id, target_id, island_id, units, transporters, 
         "ajax":              1,
     }
     if kind == "army":
-        params["transporter"] = _cap_to_available_ships(transporters, session)
+        global _last_sent_transporters
+        params["transporter"] = _last_sent_transporters = _cap_to_available_ships(transporters, session)
 
     # The deployment form's own unit-id format is the source of truth: upkeep_map keys come
     # straight from the form. The UI may key units with or without the CSS 's' prefix, and the
@@ -787,8 +798,9 @@ def process_attack_queue(session, in_active_hours=True):
         # (network error, exception) must not inherit the previous item's reason — a stale
         # "player on vacation" text made an unrelated failure drop its item and push the farm
         # target 24h ahead.
-        global _last_feedback_text
+        global _last_feedback_text, _last_sent_transporters
         _last_feedback_text = ""
+        _last_sent_transporters = None
         if item.get("missionType") == "fleet" and _blockade_lacks_trade_ships(session, item):
             ok = _DEFER                    # #32: hold the blockade, its troops could not follow
         else:
