@@ -231,6 +231,35 @@ def test_deploy_fleet_has_no_transporter(monkeypatch):
     assert "transporter" not in p                       # only army deployment needs ships
 
 
+# ── attack history records the ships actually sent ──────────────────────────────
+
+def test_plunder_reports_the_capped_ship_count(monkeypatch):
+    _common(monkeypatch)
+    monkeypatch.setattr(am, "_cap_to_available_ships", lambda req, session=None, reserve=0: 308)
+    monkeypatch.setattr(am, "_fetch_plunder_form",
+                        lambda *a, **k: ({"303": "5"}, "sendArmyPlunderSea"))
+    monkeypatch.setattr(am, "_last_sent_transporters", None)
+    s = _CaptureSession()
+
+    am._send_army_plunder(s, origin_id=1, target_id=20477, island_id=30816,
+                          units={"s303": 168}, transporters=386)
+    assert s.params["transporter"] == 308
+    assert am._last_sent_transporters == 308
+
+
+def test_army_deploy_reports_the_capped_ship_count(monkeypatch):
+    _common(monkeypatch)
+    monkeypatch.setattr(am, "_cap_to_available_ships", lambda req, session=None, reserve=0: 12)
+    monkeypatch.setattr(am, "_fetch_deployment_upkeep", lambda *a, **k: {"s303": "5"})
+    monkeypatch.setattr(am, "_last_sent_transporters", None)
+    s = _CaptureSession()
+
+    am._send_deploy(s, origin_id=1, target_id=999, island_id=30816,
+                    units={"s303": 50}, transporters=20, kind="army")
+    assert s.params["transporter"] == 12
+    assert am._last_sent_transporters == 12
+
+
 # ── P11.10: farm raids yield trade ships to wine logistics ──────────────────────
 
 def test_cap_to_available_ships_honours_wine_reserve(monkeypatch):
