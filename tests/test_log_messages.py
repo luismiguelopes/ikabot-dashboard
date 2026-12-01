@@ -20,9 +20,7 @@ BOT_DIR = pathlib.Path(__file__).resolve().parent.parent / "bot"
 
 # Modules whose log lines are not converted to lm() yet. Remove a module when it is converted;
 # the test fails if a listed module no longer has Portuguese log text.
-PENDING_MODULES = {
-    "espionage_manager.py",
-}
+PENDING_MODULES = set()
 
 _LOG_METHODS = {"debug", "info", "warning", "error", "exception", "critical", "log"}
 
@@ -33,7 +31,7 @@ _PORTUGUESE = re.compile(
     r"|espi[oõ]es|actualizar|ignorad[oa]s?|erro|tentativas?|recursos|vinho|ouro|ataque|alvo"
     r"|pedidos?|enviad[oa]|ficheiro|relat[oó]rio|ciclo|pausa|horas|activ[oa]s?|tropas?|frotas?"
     r"|saque|regressos?|novos?|chega|aviso|vezes|removid[oa]|destino|ronda|piso|cargueiros"
-    r"|comprei|compraria|treinaria|cancelad[oa]|rejeitad[oa]|motivo|batota|isca)(?:\(s\))?\b"
+    r"|comprei|compraria|treinaria|cancelad[oa]|rejeitad[oa]|motivo|batota|isca|navios?|porto|aceite|dispensad[oa]s?)(?:\(s\))?\b"
     # "a" + infinitive, the Portuguese progressive ("a enviar", "a saltar"), without accents
     r"|\ba (?:enviar|saltar|usar|manter|tentar|aguardar|remover|relan[cç]ar|ac?tualizar|dormir"
     r"|esperar|ignorar|processar|correr|ler|gravar|obter|registar|continuar)\b",
@@ -139,9 +137,10 @@ def test_no_hardcoded_portuguese_log_text():
     assert not hits, "Route these log messages through lm():\n" + "\n".join(hits)
 
 
-@pytest.mark.parametrize("module", sorted(PENDING_MODULES))
-def test_pending_modules_still_need_converting(module):
-    path = BOT_DIR / module
-    assert path.exists(), f"{module} no longer exists: remove it from PENDING_MODULES"
-    assert _portuguese_log_lines(path), (
-        f"{module} has no Portuguese log text left: remove it from PENDING_MODULES")
+def test_pending_modules_still_need_converting():
+    # Empty since #14 was closed; kept so a module added here later must really need it.
+    for module in sorted(PENDING_MODULES):
+        path = BOT_DIR / module
+        assert path.exists(), f"{module} no longer exists: remove it from PENDING_MODULES"
+        assert _portuguese_log_lines(path), (
+            f"{module} has no Portuguese log text left: remove it from PENDING_MODULES")
