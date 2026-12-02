@@ -6,6 +6,12 @@ so the database of one test stayed in force for whatever ran next — tests pass
 depending on the order. The autouse fixture below restores those globals after EVERY test, and
 `setup_db` is the one helper to point db_manager at a fresh database.
 """
+import os
+
+# Keep the bot logger off the host's /tmp/ikalogs/bot.log (#50): empire_utils adds its file
+# handler at import time, so this must be set before any test imports a bot module.
+os.environ["IKABOT_NO_FILE_LOG"] = "1"
+
 import pytest
 
 # Import the REAL ikabot package before any test module is collected. Several test files stub
