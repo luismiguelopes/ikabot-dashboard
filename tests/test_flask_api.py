@@ -16,14 +16,21 @@ sys.path.insert(0, _ROOT)
 _tg_stub = types.ModuleType("telegram_notifier")
 sys.modules.setdefault("telegram_notifier", _tg_stub)
 
-# Import the REAL db_manager (repo root) before app.py prepends ikabot_gui/ to sys.path:
-# that dir holds 0-byte db_manager.py/telegram_notifier.py docker mountpoint artifacts,
-# and the sys.modules cache is what keeps app.py's own import bound to the real module.
+# Import the REAL shared modules (bot/) before ikabot_gui/ goes first on sys.path: that dir
+# holds 0-byte db_manager.py / telegram_notifier.py / settings_registry.py files (docker
+# bind-mount targets — the compose file mounts bot/<module>.py over them in the dashboard
+# container), and the sys.modules cache is what keeps app.py's own imports bound to the real
+# modules. Without settings_registry here, this file failed when run on its own (#49): only
+# the full suite, where another test imports it first, hid the empty placeholder.
 import db_manager
+import settings_registry
 from conftest import setup_db
 
 sys.path.insert(0, os.path.join(_ROOT, "ikabot_gui"))
 import app as flask_app
+
+# A placeholder slipping through again would fail every test below with an unrelated error.
+assert hasattr(settings_registry, "SPECS"), "test_flask_api imported an empty placeholder module"
 
 
 def _client(monkeypatch, tmp_path):
