@@ -27,19 +27,22 @@ def _setup_logger():
         ))
         _handler.setLevel(getattr(logging, os.getenv("LOG_LEVEL", "INFO").upper(), logging.INFO))
         _log.addHandler(_handler)
-        # File handler (bounded) so the dashboard can tail the bot log (F10).
-        try:
-            os.makedirs(LOGS_DIR, exist_ok=True)
-            _fh = logging.handlers.RotatingFileHandler(
-                LOG_FILE_PATH, maxBytes=1_000_000, backupCount=2, encoding="utf-8")
-            _fh.setFormatter(logging.Formatter(
-                "%(asctime)s %(levelname)s %(message)s",
-                datefmt="%Y-%m-%d %H:%M:%S",
-            ))
-            _fh.setLevel(logging.DEBUG)
-            _log.addHandler(_fh)
-        except Exception:
-            pass
+        # File handler (bounded) so the dashboard can tail the bot log (F10). The test suite
+        # turns it off (IKABOT_NO_FILE_LOG=1, set in tests/conftest.py): on a dev machine the
+        # tests used to append their fixture log lines to the host's /tmp/ikalogs/bot.log.
+        if os.getenv("IKABOT_NO_FILE_LOG") != "1":
+            try:
+                os.makedirs(LOGS_DIR, exist_ok=True)
+                _fh = logging.handlers.RotatingFileHandler(
+                    LOG_FILE_PATH, maxBytes=1_000_000, backupCount=2, encoding="utf-8")
+                _fh.setFormatter(logging.Formatter(
+                    "%(asctime)s %(levelname)s %(message)s",
+                    datefmt="%Y-%m-%d %H:%M:%S",
+                ))
+                _fh.setLevel(logging.DEBUG)
+                _log.addHandler(_fh)
+            except Exception:
+                pass
         _log.setLevel(logging.DEBUG)
         _log.propagate = False
     # Silence ikabot's internal HTTP/session debug noise
