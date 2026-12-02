@@ -3,6 +3,7 @@ Tests for target farming (F4): db_manager farm CRUD + farm_manager state machine
 Run with: python -m pytest tests/ -v
 """
 import json
+import re
 import os
 import sys
 import time
@@ -1695,7 +1696,55 @@ def test_second_slot_blocked_below_ship_floor(monkeypatch, tmp_path):
     assert added == []                                        # no parallel raid under the floor
     t = db_manager.farm_get("2")
     assert t["state"] == "IDLE"
-    assert t["next_run_at"] >= now + fm._PARALLEL_RETRY_BACKOFF - 5   # deferred, not spinning
+    # held until the raid in flight brings its ships home, not re-polled every few minutes
+    lo, hi = fm._SLOT_FREE_JITTER_RANGE
+    assert now + 9999 + lo - 5 <= t["next_run_at"] <= now + 9999 + hi + 5
+
+
+def _held_for_ships(monkeypatch, tmp_path, raid_back, movements):
+    """One raid in flight returning at now+raid_back (0 = unknown), one safe target due, fewer
+    free ships than the floor, and `movements` as movements.json. Returns (now, log lines)."""
+    _setup_db(tmp_path)
+    now = int(time.time())
+    db_manager.farm_add({"targetCityId": "1", "targetCityName": "EmVoo", "islandX": 40, "islandY": 50,
+                         "islandId": "7", "minLoot": 30000})
+    db_manager.farm_update("1", {"state": "ATTACKING", "last_attack_at": now,
+                                 "attack_return_at": now + raid_back if raid_back else 0})
+    _add_safe_due("2", "Paralelo")
+    _common_patches(monkeypatch, tmp_path)
+    with open(tmp_path / "movements.json", "w") as f:
+        json.dump([dict(m, arrivalTime=now + m["arrivalTime"]) for m in movements], f)
+    monkeypatch.setattr(fm, "_free_ships", lambda s: 0)
+    monkeypatch.setattr(fm, "_confirm_inactive", lambda s, t: True)
+    lines = _capture_farm_log(monkeypatch)
+    fm.process_farm_targets(session=object(), in_active_hours=True)
+    return now, lines
+
+
+def test_ship_floor_hold_waits_for_earlier_own_return(monkeypatch, tmp_path):
+    """A transport of ours comes home before the raid: retry when it lands. Outgoing movements
+    and other players' fleets do not count."""
+    now, lines = _held_for_ships(monkeypatch, tmp_path, raid_back=9999, movements=[
+        {"isOwn": True, "direction": "->", "arrivalTime": 600},
+        {"isOwn": False, "direction": "<-", "arrivalTime": 900},
+        {"isOwn": True, "direction": "<-", "arrivalTime": 3000},
+    ])
+    lo, hi = fm._SLOT_FREE_JITTER_RANGE
+    t = db_manager.farm_get("2")
+    assert t["state"] == "IDLE" and t["next_action"] == "attack"
+    assert now + 3000 + lo - 5 <= t["next_run_at"] <= now + 3000 + hi + 5
+    held = [line for line in lines if "Paralelo" in line]
+    assert len(held) == 1
+    mins = int(re.search(r"(\d+)\s*min", held[0]).group(1))  # the log says the real wait
+    assert 50 <= mins <= 52
+
+
+def test_ship_floor_hold_without_known_return_widens_window(monkeypatch, tmp_path):
+    """No return known anywhere: a wide random wait instead of re-reading ships every 7 min."""
+    now, _ = _held_for_ships(monkeypatch, tmp_path, raid_back=0, movements=[])
+    lo, hi = fm._SHIPS_UNKNOWN_BACKOFF_RANGE
+    t = db_manager.farm_get("2")
+    assert now + lo - 5 <= t["next_run_at"] <= now + hi + 5
 
 
 def test_wine_reserve_blocks_parallel_slot_at_floor(monkeypatch, tmp_path):
