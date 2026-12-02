@@ -76,7 +76,10 @@ _EARLY_RESPY_LEAD = 5 * 60        # spy this long before troops dock, so the rep
 _FLEET_DEMOTE_AFTER_SWEEPS = settings_registry.defaults("farm")["fleetDemoteAfterSweeps"]
 _MAX_CONCURRENT_FARM = 2
 _PARALLEL_SHIP_FLOOR = 50
-_PARALLEL_RETRY_BACKOFF = 7 * 60   # wait before retrying a slot the ship floor / cap just blocked
+_PARALLEL_RETRY_BACKOFF = 7 * 60   # all slots busy but no raid return known: retry after this
+# Ship floor unmet and no own fleet known to be coming home: the free count can only change by
+# chance (a transport we cannot see yet), so retry in a wide random window, not every 7 min.
+_SHIPS_UNKNOWN_BACKOFF_RANGE = (15 * 60, 30 * 60)
 _DISPATCH_SPACING_RANGE = (15, 30)  # jitter (s) between launches when only the per-cycle cap held
 _SLOT_FREE_JITTER_RANGE = (30, 120)  # jitter (s) after the soonest raid return before retrying a held raid
 _MAX_LAUNCHES_PER_CYCLE = 1
@@ -1042,6 +1045,20 @@ def _attack_was_sent(target):
         return True
 
 
+def _soonest_own_return(now):
+    """Arrival time of the first own fleet coming home (a raid or a transport — both bring
+    trade ships back), read from movements.json; None when none is known."""
+    try:
+        with open(MOVEMENTS_PATH) as f:
+            movements = json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return None
+    arrivals = [int(m.get("arrivalTime") or 0) for m in movements
+                if isinstance(m, dict) and m.get("isOwn") and m.get("direction") == "<-"]
+    arrivals = [a for a in arrivals if a > now]
+    return min(arrivals) if arrivals else None
+
+
 def _ships_back_eta(target, now, session=None, first_city_id=None):
     """When to retry an attack that's blocked on ships: the real return arrival from the
     movements API (so we wake exactly when the fleet lands), or a short fallback if no
@@ -1679,7 +1696,8 @@ def process_farm_targets(session, in_active_hours=True):
     #    the farm may actually use — a 2nd parallel raid never opens on, nor dispatches into, the
     #    reserved ships (the dispatch-time cap enforces the same floor as a second line of defence).
     _state = {"attacking": sum(1 for x in targets if x.get("state") == "ATTACKING"),
-              "budget": _MAX_LAUNCHES_PER_CYCLE, "free_ships": None, "wine_reserve": None}
+              "budget": _MAX_LAUNCHES_PER_CYCLE, "free_ships": None, "wine_reserve": None,
+              "ships_back_at": None, "ships_wait": 0}
 
     # Raids held this cycle, by reason ("slots", "ships", "cycle"), logged as one summary line
     # per reason after the loop instead of one line per target.
@@ -1787,12 +1805,24 @@ def process_farm_targets(session, in_active_hours=True):
         _state["attacking"] += 1
         _spent_dispatch()
 
+    def _ships_free_at():
+        """When trade ships can next come home: the soonest farm raid return or the soonest own
+        returning movement, whichever is first; 0 when neither is known. Read once per cycle."""
+        if _state["ships_back_at"] is None:
+            _, raid_back = _soonest_return()
+            known = [x for x in (raid_back, _soonest_own_return(now)) if x and x > now]
+            _state["ships_back_at"] = min(known) if known else 0
+        return _state["ships_back_at"]
+
     def _attack_backoff():
         """How long to hold a raid that couldn't launch, and why: (seconds, reason).
           • "slots": every attack slot is taken. Nothing can launch before a raid comes back, so
             hold until the soonest known return (plus jitter). The scheduler does not wake for a
             held raid while the slots are full (has_due_farm), so this is the real retry time.
-          • "ships": a parallel slot is free but the ship floor is not met.
+          • "ships": a parallel slot is free but the ship floor is not met. Free ships only grow
+            when our own fleet comes home, so hold until the first known return (a farm raid or
+            any own returning movement) plus jitter; with none known, a wide random window.
+            Polling every 7 min cost a live ship read each time and changed nothing.
           • "cycle": only this cycle's one-dispatch cap held it — a short human-like jitter so the
             queue keeps a 1-2 min cadence. The best target still goes first: when a slot opens the
             working set is sorted by priority again."""
@@ -1803,7 +1833,13 @@ def process_farm_targets(session, in_active_hours=True):
                         "slots")
             return _PARALLEL_RETRY_BACKOFF, "slots"
         if _state["attacking"] >= 1 and _free_ships_once() < _PARALLEL_SHIP_FLOOR:
-            return _PARALLEL_RETRY_BACKOFF, "ships"
+            back_at = _ships_free_at()
+            if back_at:
+                wait = max(60, back_at - now) + random.randint(*_SLOT_FREE_JITTER_RANGE)
+            else:
+                wait = random.randint(*_SHIPS_UNKNOWN_BACKOFF_RANGE)
+            _state["ships_wait"] = max(_state["ships_wait"], wait)
+            return wait, "ships"
         return random.randint(*_DISPATCH_SPACING_RANGE), "cycle"
 
     def _defer_parallel(t, backoff, reason, **extra):
@@ -1832,7 +1868,7 @@ def process_farm_targets(session, in_active_hours=True):
                                targets=", ".join(_held["slots"])))
         if _held["ships"]:
             logger.info(lm("farm_held_ships", free=_free_ships_once(),
-                           floor=_PARALLEL_SHIP_FLOOR, mins=_PARALLEL_RETRY_BACKOFF // 60,
+                           floor=_PARALLEL_SHIP_FLOOR, mins=max(1, _state["ships_wait"] // 60),
                            n=len(_held["ships"]), targets=", ".join(_held["ships"])))
         if _held["cycle"]:
             logger.info(lm("farm_held_cycle", n=len(_held["cycle"]),
