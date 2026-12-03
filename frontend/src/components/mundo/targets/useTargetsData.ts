@@ -6,6 +6,7 @@ import { askConfirm } from '../../ui/Modal'
 import { pushToast } from '../../ui/Toast'
 import { apiAction } from '../../../api'
 import { useLiveRefresh } from '../../../hooks/useLiveRefresh'
+import { useFarmTargets, addFarmTarget } from '../../../hooks/useFarmTargets'
 import type { WorldScanData, WorldScanPlayer } from '../../../types'
 import type { LootStat, SpyMission } from '../types'
 import type { FarmTarget } from '../../../types/farm'
@@ -39,36 +40,31 @@ export function useTargetsData(scanData: WorldScanData | null, search: string) {
   }, [])
 
   // Farm membership + per-target loot brought — for the unified target row (Phase 3)
-  const [farmIds,     setFarmIds]     = useState<Set<string>>(new Set())
-  const [farmByCity,  setFarmByCity]  = useState<Record<string, FarmTarget>>({})
+  const { farmTargets, reload: loadFarm } = useFarmTargets()
+  // Added this session before the farm list reloads, so the row flips to "in farm" at once.
+  const [justAdded, setJustAdded] = useState<Set<string>>(new Set())
+  const farmByCity = useMemo((): Record<string, FarmTarget> =>
+    Object.fromEntries(farmTargets.map(f => [String(f.target_city_id), f])), [farmTargets])
+  const farmIds = useMemo(() =>
+    new Set([...farmTargets.map(f => String(f.target_city_id)), ...justAdded]), [farmTargets, justAdded])
+  // a fresh list is the truth again (a target removed later must not stay marked)
+  useEffect(() => { setJustAdded(new Set()) }, [farmTargets])
   // Real loot per source CITY (not per player): an owner with several cities must not show the sum
   // of all of them on each row. Matched by city id (P13.39); returns logged before ids were
   // recorded fall back to player + city name, like the farm's own figure (db _farm_real_loot).
   const [lootStats, setLootStats] = useState<LootStat[]>([])
-  const loadFarm = () => fetch('/api/farm').then(r => r.json())
-    .then((d: FarmTarget[]) => {
-      if (!Array.isArray(d)) return
-      setFarmIds(new Set(d.map(f => String(f.target_city_id))))
-      setFarmByCity(Object.fromEntries(d.map(f => [String(f.target_city_id), f])))
-    }).catch(() => {})  // background poll — stays silent on failure
-  const loadLoot = () => fetch('/api/loot-stats?by=city').then(r => r.json())
+  const loadLoot = useCallback(() => fetch('/api/loot-stats?by=city').then(r => r.json())
     .then((d: LootStat[]) => {
       if (Array.isArray(d)) setLootStats(d)
-    }).catch(() => {})
-  useEffect(() => { loadFarm(); loadLoot() }, [])
-  useLiveRefresh(() => { loadFarm(); loadLoot() }, ['db'], { minGapMs: 10000 })
+    }).catch(() => {}), [])
+  useEffect(() => { loadLoot() }, [loadLoot])
+  useLiveRefresh(loadLoot, ['db'], { minGapMs: 10000 })
 
   async function addFarm(p: EnrichedPlayer, mode: 'farm' | 'loop' = 'farm') {
     if (!p.cityId) return
-    const res = await apiAction('/api/farm/add', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        targetCityId: p.cityId, targetCityName: p.cityName, targetPlayer: p.playerName,
-        islandId: p.islandId, islandX: p.islandX, islandY: p.islandY, mode,
-      }),
-    })
+    const res = await addFarmTarget({ ...p, cityId: p.cityId }, mode)
     if (res) {
-      setFarmIds(prev => new Set([...prev, String(p.cityId)]))
+      setJustAdded(prev => new Set([...prev, String(p.cityId)]))
       pushToast(`${t(mode === 'loop' ? 'loop_add' : 'farm_add')}: ${p.cityName}`, 'ok')
     }
     loadFarm()
