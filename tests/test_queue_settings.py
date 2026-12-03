@@ -10,8 +10,9 @@ Covered on both sides:
   • dashboard (app.py): GET /api/building-queue and POST /api/building-queue/settings;
   • the contract: what the dashboard saves is what the bot reads.
 
-Known defects are written as strict xfail tests with the behaviour we want; the step that fixes
-one must drop its marker (a strict xfail that starts passing fails the suite).
+The two defects found in step 1 (a file holding JSON that is not an object crashed the bot's
+active-hours checks and made the dashboard save fail) were fixed in steps 3 and 4; their tests
+now hold the fixed behaviour.
 """
 import json
 import os
@@ -130,12 +131,13 @@ def test_bool_hours_are_read_as_numbers_today(bot):
     assert qp._get_active_hours() == (1, 23)
 
 
-@pytest.mark.xfail(strict=True, raises=AttributeError,
-                   reason="#16: valid JSON that is not an object crashes every active-hours check")
 @pytest.mark.parametrize("content", [[1, 2], "42", '"text"', "null"])
 def test_non_object_file_falls_back_to_env(bot, content):
+    # Crashed every active-hours check (AttributeError) until step 4 (#16).
     bot(content if isinstance(content, str) else json.dumps(content))
     assert qp._get_active_hours() == ENV_WINDOW
+    assert qp._get_resource_buffer() == [0, 0, 0, 0, 0]
+    assert qp._in_active_hours() in (True, False)
 
 
 def test_the_legacy_queue_fallback_never_supplies_settings(bot):
@@ -481,8 +483,44 @@ def _registry_answers(path, env=ENV_WINDOW):
     return reg.resolve_hour_window(s["activeHours"], env), s["resourceBuffer"]
 
 
-def _old_answers():
+def _legacy_answers():
+    """The bot's reading BEFORE #16, frozen here as the reference the registry is held to (the
+    live code now goes through the registry, so comparing with it alone would prove nothing).
+    Its fallback to the queue database is left out: it never supplied these keys (step 1)."""
+    try:
+        with open(qp.QUEUE_SETTINGS_PATH) as f:
+            settings = json.load(f)
+    except Exception:
+        settings = {}
+    env = (qp.ACTIVE_HOURS_START, qp.ACTIVE_HOURS_END)
+    window = env
+    ah = settings.get("activeHours")                 # AttributeError for a non-object file
+    if ah and isinstance(ah, dict):
+        try:
+            s, e = int(ah.get("start", env[0])), int(ah.get("end", env[1]))
+            if 0 <= s < e <= 24:
+                window = (s, e)
+        except (ValueError, TypeError):
+            pass
+    buf = settings.get("resourceBuffer")
+    buffer = [0, 0, 0, 0, 0]
+    if isinstance(buf, list) and len(buf) == 5:
+        try:
+            buffer = [max(0, int(b)) for b in buf]
+        except (ValueError, TypeError):
+            pass
+    return window, buffer
+
+
+def _bot_answers():
     return qp._get_active_hours(), qp._get_resource_buffer()
+
+
+def _old_answers():
+    """The legacy answer — and the live bot must give the very same one."""
+    legacy = _legacy_answers()
+    assert _bot_answers() == legacy
+    return legacy
 
 
 # Every stored value the step-1 tests use, plus the awkward ones.
@@ -563,9 +601,9 @@ def _random_value(rng, depth=0):
 
 
 def test_registry_matches_the_bot_on_random_files(bot, monkeypatch):
-    """5000 random files (fixed seed, so a failure reproduces). Wherever today's code gives an
-    answer, the registry must give the same one; where today's code crashes (a file that is not
-    a JSON object), the registry must give the env window and no buffer."""
+    """5000 random files (fixed seed, so a failure reproduces). Wherever the pre-#16 code gave an
+    answer, the registry and the live bot must give the same one; where it crashed (a file that
+    is not a JSON object), they must give the env window and no buffer."""
     rng = random.Random(16)
     crashes = 0
     for i in range(5000):
@@ -582,8 +620,9 @@ def test_registry_matches_the_bot_on_random_files(bot, monkeypatch):
                                           rng.sample(["start", "end"], rng.randint(0, 2))}
         bot.path.write_text(json.dumps(content))
         new = _registry_answers(bot.path, env)
+        assert _bot_answers() == new, (i, content, env)              # the live bot never crashes
         try:
-            old = _old_answers()
+            old = _legacy_answers()
         except AttributeError:
             crashes += 1
             assert not isinstance(content, dict), content

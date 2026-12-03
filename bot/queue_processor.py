@@ -21,6 +21,7 @@ from empire_utils import (
     FORCE_IMPORT_REPORTS_FLAG, FORCE_MILITARY_FLAG, FORCE_COSTS_FLAG, FORCE_WINE_BUY_FLAG, lm, logger,
 )
 from empire_utils import atomic_write_json
+import settings_registry
 
 from ikabot.helpers.getJson import getCity
 from ikabot.config import actionRequest
@@ -260,42 +261,24 @@ def _get_next_transport_eta(data=None):
 
 
 def _load_queue_settings():
-    """Load active hours and resource buffer from queue_settings.json.
-    Falls back to building_queue.json for backwards compatibility."""
-    if os.path.exists(QUEUE_SETTINGS_PATH):
-        try:
-            with open(QUEUE_SETTINGS_PATH) as f:
-                return json.load(f)
-        except Exception:
-            pass
-    data = _load_queue()
-    return {k: data[k] for k in ("activeHours", "resourceBuffer") if k in data}
+    """queue_settings.json through the shared registry (#16), read afresh on every call so a
+    change saved in the dashboard applies on the next check. Never raises: a missing, corrupted
+    or non-object file reads as "no settings" (it used to crash every active-hours check)."""
+    return settings_registry.load("queue", QUEUE_SETTINGS_PATH)
 
 
 def _get_active_hours():
-    """Return (start, end) from queue_settings.json, falling back to env var."""
-    settings = _load_queue_settings()
-    ah = settings.get("activeHours")
-    if ah and isinstance(ah, dict):
-        try:
-            s, e = int(ah.get("start", ACTIVE_HOURS_START)), int(ah.get("end", ACTIVE_HOURS_END))
-            if 0 <= s < e <= 24:
-                return s, e
-        except (ValueError, TypeError):
-            pass
-    return ACTIVE_HOURS_START, ACTIVE_HOURS_END
+    """(start, end) of the ONE window for everything the bot does in the game (P13.32): the
+    dashboard setting, else the env window (QUEUE_ACTIVE_HOURS, else SCAN_ACTIVE_HOURS, else
+    always). A missing half comes from the env window; an unusable window means the env one."""
+    return settings_registry.resolve_hour_window(
+        _load_queue_settings().get("activeHours"), (ACTIVE_HOURS_START, ACTIVE_HOURS_END))
 
 
 def _get_resource_buffer():
     """Return [wood,wine,marble,glass,sulfur] minimum reserves from queue_settings.json."""
-    settings = _load_queue_settings()
-    buf = settings.get("resourceBuffer")
-    if isinstance(buf, list) and len(buf) == 5:
-        try:
-            return [max(0, int(b)) for b in buf]
-        except (ValueError, TypeError):
-            pass
-    return [0, 0, 0, 0, 0]
+    buf = _load_queue_settings().get("resourceBuffer")
+    return list(buf) if isinstance(buf, list) and len(buf) == 5 else [0, 0, 0, 0, 0]
 
 
 
