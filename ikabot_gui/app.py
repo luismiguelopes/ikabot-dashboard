@@ -626,28 +626,21 @@ def _save_building_queue(data):
         _db.save_queue(data)
 
 
-def _load_queue_settings():
-    """Load settings from queue_settings.json, falling back to building_queue.json."""
-    if os.path.exists(QUEUE_SETTINGS_JSON_PATH):
-        try:
-            with open(QUEUE_SETTINGS_JSON_PATH) as f:
-                return json.load(f)
-        except Exception:
-            pass
-    q = _load_building_queue()
-    return {k: q[k] for k in ("activeHours", "resourceBuffer") if k in q}
-
-
-def _save_queue_settings(data):
-    os.makedirs(LOGS_DIR, exist_ok=True)
-    _atomic_write_json(QUEUE_SETTINGS_JSON_PATH, data, indent=2)
+def _queue_settings_view():
+    """Active hours and resource buffer for the dashboard (#16: through the shared registry).
+    No window stored means the bot uses the env window, so none is shown."""
+    s = settings_registry.load("queue", QUEUE_SETTINGS_JSON_PATH)
+    view = {"resourceBuffer": s["resourceBuffer"]}
+    if s["activeHours"] is not None:
+        view["activeHours"] = s["activeHours"]
+    return view
 
 
 @app.route("/api/building-queue")
 def api_building_queue():
     data = _load_building_queue()
     data.pop("_base", None)          # merge snapshot (db_manager.save_queue) — internal
-    data.update(_load_queue_settings())
+    data.update(_queue_settings_view())
     return jsonify(data)
 
 
@@ -786,28 +779,27 @@ def api_building_queue_enabled():
 @app.route("/api/building-queue/settings", methods=["POST"])
 def api_building_queue_settings():
     body = request.get_json(force=True) or {}
-    settings = _load_queue_settings()
-    if "activeHours" in body:
-        ah = body["activeHours"]
-        if isinstance(ah, dict):
-            try:
-                s, e = int(ah.get("start", 0)), int(ah.get("end", 24))
-            except (ValueError, TypeError):
-                return jsonify({"error": "Horas activas inválidas"}), 400
-            # An inverted or empty window (22→6) used to be dropped while answering "ok".
-            # The window cannot cross midnight: it is one stretch within the day.
-            if not 0 <= s < e <= 24:
-                return jsonify({"error": "As horas activas têm de ir de uma hora mais cedo para "
-                                         "uma mais tarde, no mesmo dia (ex.: 7 → 23)."}), 400
-            settings["activeHours"] = {"start": s, "end": e}
+    if not isinstance(body, dict):
+        body = {}
+    changes = {}
+    ah = body.get("activeHours")
+    if isinstance(ah, dict):
+        # A missing half here means the whole day (0 / 24): the form always sends both.
+        try:
+            s, e = int(ah.get("start", 0)), int(ah.get("end", 24))
+        except (ValueError, TypeError, OverflowError):
+            return jsonify({"error": "Horas activas inválidas"}), 400
+        # An inverted or empty window (22→6) used to be dropped while answering "ok".
+        # The window cannot cross midnight: it is one stretch within the day. Refused → nothing
+        # at all is saved, not even the buffer sent with it.
+        if not settings_registry.is_hour_window(s, e):
+            return jsonify({"error": "As horas activas têm de ir de uma hora mais cedo para "
+                                     "uma mais tarde, no mesmo dia (ex.: 7 → 23)."}), 400
+        changes["activeHours"] = {"start": s, "end": e}
     if "resourceBuffer" in body:
-        buf = body["resourceBuffer"]
-        if isinstance(buf, list) and len(buf) == 5:
-            try:
-                settings["resourceBuffer"] = [max(0, int(b)) for b in buf]
-            except (ValueError, TypeError):
-                pass
-    _save_queue_settings(settings)
+        changes["resourceBuffer"] = body["resourceBuffer"]   # unusable → the stored one is kept
+    os.makedirs(LOGS_DIR, exist_ok=True)
+    settings_registry.update("queue", changes, QUEUE_SETTINGS_JSON_PATH)
     return jsonify({"ok": True})
 
 

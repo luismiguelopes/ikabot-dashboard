@@ -261,9 +261,12 @@ def test_env_fallback_chain(env, expected):
 
 # ── dashboard: GET /api/building-queue ───────────────────────────────────────────
 
-def test_get_without_a_file_has_no_settings(monkeypatch, tmp_path):
+def test_get_without_a_file_shows_no_window_and_no_buffer(monkeypatch, tmp_path):
+    # Step 3 (#16): the buffer now comes through the registry, so it is always there — zeros
+    # when nothing is stored, which is what both readers in the frontend already fell back to.
     d = _client(monkeypatch, tmp_path).get("/api/building-queue").get_json()
-    assert "activeHours" not in d and "resourceBuffer" not in d
+    assert "activeHours" not in d
+    assert d["resourceBuffer"] == [0, 0, 0, 0, 0]
 
 
 def test_get_merges_the_file_into_the_queue(monkeypatch, tmp_path):
@@ -281,6 +284,16 @@ def test_get_passes_stored_values_through_unchecked(monkeypatch, tmp_path):
     c = _client(monkeypatch, tmp_path)
     (tmp_path / "queue_settings.json").write_text(json.dumps({"activeHours": {"start": 22, "end": 6}}))
     assert c.get("/api/building-queue").get_json()["activeHours"] == {"start": 22, "end": 6}
+
+
+@pytest.mark.parametrize("raw", ['{"activeHours": "7-23", "resourceBuffer": [1, 2]}', "[1, 2]", "null"])
+def test_get_never_hands_the_form_junk(monkeypatch, tmp_path, raw):
+    # The form reads activeHours.start/.end and a 5-item buffer; junk used to reach it as is
+    # (and a file that is not an object broke the page).
+    c = _client(monkeypatch, tmp_path)
+    (tmp_path / "queue_settings.json").write_text(raw)
+    d = c.get("/api/building-queue").get_json()
+    assert "activeHours" not in d and d["resourceBuffer"] == [0, 0, 0, 0, 0]
 
 
 def test_get_with_a_corrupted_file(monkeypatch, tmp_path):
@@ -367,10 +380,11 @@ def test_post_keeps_unknown_keys_already_in_the_file(monkeypatch, tmp_path):
 
 
 def test_post_over_a_corrupted_file_starts_again(monkeypatch, tmp_path):
+    # Step 3 (#16): a save through the registry always writes the buffer (zeros = none).
     c = _client(monkeypatch, tmp_path)
     (tmp_path / "queue_settings.json").write_text("{not json")
     assert _post(c, {"activeHours": {"start": 7, "end": 23}}).status_code == 200
-    assert _saved(tmp_path) == {"activeHours": {"start": 7, "end": 23}}
+    assert _saved(tmp_path) == {"activeHours": {"start": 7, "end": 23}, "resourceBuffer": [0, 0, 0, 0, 0]}
 
 
 def test_post_without_a_json_body(monkeypatch, tmp_path):
@@ -380,13 +394,53 @@ def test_post_without_a_json_body(monkeypatch, tmp_path):
     assert not (tmp_path / "queue_settings.json").exists() or _saved(tmp_path) == {}
 
 
-@pytest.mark.xfail(strict=True, reason="#16: a settings file that is not a JSON object makes the save fail (500)")
-def test_post_over_a_non_object_file(monkeypatch, tmp_path):
+@pytest.mark.parametrize("raw", ["[1, 2]", "null", "42"])
+def test_post_over_a_non_object_file(monkeypatch, tmp_path, raw):
+    # Was a 500 until step 3 (#16).
     c = _client(monkeypatch, tmp_path)
-    (tmp_path / "queue_settings.json").write_text("[1, 2]")
+    (tmp_path / "queue_settings.json").write_text(raw)
     r = _post(c, {"activeHours": {"start": 7, "end": 23}})
     assert r.status_code == 200
-    assert _saved(tmp_path) == {"activeHours": {"start": 7, "end": 23}}
+    assert _saved(tmp_path) == {"activeHours": {"start": 7, "end": 23}, "resourceBuffer": [0, 0, 0, 0, 0]}
+
+
+@pytest.mark.parametrize("body", [[1, 2], "text", 5])
+def test_post_with_a_body_that_is_not_an_object(monkeypatch, tmp_path, body):
+    c = _client(monkeypatch, tmp_path)
+    _post(c, {"activeHours": {"start": 6, "end": 24}, "resourceBuffer": [1, 2, 3, 4, 5]})
+    assert c.post("/api/building-queue/settings", json=body).status_code == 200
+    assert _saved(tmp_path) == {"activeHours": {"start": 6, "end": 24}, "resourceBuffer": [1, 2, 3, 4, 5]}
+
+
+def test_post_of_the_buffer_alone_does_not_invent_a_window(monkeypatch, tmp_path):
+    # No window stored means the env window: saving only the buffer must not write one.
+    c = _client(monkeypatch, tmp_path)
+    _post(c, {"resourceBuffer": [1, 2, 3, 4, 5]})
+    assert _saved(tmp_path) == {"resourceBuffer": [1, 2, 3, 4, 5]}
+
+
+def test_the_form_round_trip(monkeypatch, tmp_path):
+    """What the settings form does: GET, then POST both values back unchanged, then GET."""
+    c = _client(monkeypatch, tmp_path)
+    (tmp_path / "queue_settings.json").write_text(json.dumps(
+        {"activeHours": {"start": 6, "end": 24}, "resourceBuffer": [0, 50000, 0, 5000, 5000]}))
+    before = c.get("/api/building-queue").get_json()
+    form = {"activeHours": before["activeHours"], "resourceBuffer": before["resourceBuffer"]}
+    assert _post(c, form).get_json() == {"ok": True}
+    assert _saved(tmp_path) == {"activeHours": {"start": 6, "end": 24},
+                                "resourceBuffer": [0, 50000, 0, 5000, 5000]}
+    after = c.get("/api/building-queue").get_json()
+    assert (after["activeHours"], after["resourceBuffer"]) == (before["activeHours"], before["resourceBuffer"])
+
+
+def test_dashboard_no_longer_reads_the_queue_for_settings(monkeypatch, tmp_path):
+    c = _client(monkeypatch, tmp_path)
+    # The old fallback copied these keys from the queue when the file was missing; even a queue
+    # that carried them must not leak into the saved settings now.
+    monkeypatch.setattr(flask_app, "_load_building_queue",
+                        lambda: {"queues": {}, "activeHours": {"start": 1, "end": 2}, "resourceBuffer": [9] * 5})
+    _post(c, {"resourceBuffer": [1, 2, 3, 4, 5]})
+    assert _saved(tmp_path) == {"resourceBuffer": [1, 2, 3, 4, 5]}
 
 
 # ── the contract: what the dashboard saves is what the bot reads ─────────────────
