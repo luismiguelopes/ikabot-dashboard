@@ -408,3 +408,249 @@ def test_bot_reads_what_the_dashboard_saved(monkeypatch, tmp_path, bot, body, wi
 def test_both_sides_use_the_same_file_name():
     assert os.path.basename(flask_app.QUEUE_SETTINGS_JSON_PATH) == os.path.basename(qp.QUEUE_SETTINGS_PATH) \
         == "queue_settings.json"
+
+
+# ═════════════════════════════════════════════════════════════════════════════════
+# #16, step 2: the "queue" entry in the settings registry. Nothing uses it yet; the tests
+# below prove it gives the bot's exact answers, so steps 3–4 can switch over safely.
+# ═════════════════════════════════════════════════════════════════════════════════
+
+import random
+
+import empire_utils
+
+reg = settings_registry
+
+
+def _registry_answers(path, env=ENV_WINDOW):
+    s = reg.load("queue", str(path))
+    return reg.resolve_hour_window(s["activeHours"], env), s["resourceBuffer"]
+
+
+def _old_answers():
+    return qp._get_active_hours(), qp._get_resource_buffer()
+
+
+# Every stored value the step-1 tests use, plus the awkward ones.
+_WINDOWS = [
+    {"start": 6, "end": 24}, {"start": 0, "end": 24}, {"start": 7, "end": 23}, {"start": 0, "end": 1},
+    None, {}, [7, 23], "7-23", 7,
+    {"start": 22, "end": 6}, {"start": 7, "end": 7}, {"start": 7, "end": 25}, {"start": -1, "end": 23},
+    {"start": "a", "end": 23}, {"start": None, "end": 23}, {"start": "7", "end": "23"},
+    {"start": "7.5", "end": 23}, {"start": 7.9, "end": 23.2}, {"start": 10}, {"end": 20}, {"start": 23},
+    {"start": True, "end": 23}, {"start": 7, "end": 23, "extra": 1}, {"extra": 1},
+    {"start": [], "end": 23}, {"start": {}, "end": 23},
+]
+_BUFFERS = [
+    [0, 50000, 0, 5000, 5000], [-5, 1, 2, 3, 4], ["10", 1, 2, 3, 4], [1.9, 1, 2, 3, 4], [1, 2, 3, 4],
+    [1, 2, 3, 4, 5, 6], ["a", 1, 2, 3, 4], [None, 1, 2, 3, 4], {"wood": 1}, None, [True, 0, 0, 0, 0], [],
+    "12345",
+]
+_MISSING = object()
+
+
+def _file(window, buffer):
+    d = {}
+    if window is not _MISSING:
+        d["activeHours"] = window
+    if buffer is not _MISSING:
+        d["resourceBuffer"] = buffer
+    return d
+
+
+@pytest.mark.parametrize("window", _WINDOWS + [_MISSING], ids=lambda w: "missing" if w is _MISSING else repr(w)[:30])
+@pytest.mark.parametrize("buffer", [_MISSING, [1, 2, 3, 4, 5], [1, 2]], ids=["nobuf", "buf", "badbuf"])
+def test_registry_gives_the_bots_exact_answers(bot, window, buffer):
+    bot(_file(window, buffer))
+    assert _registry_answers(bot.path) == _old_answers()
+
+
+@pytest.mark.parametrize("buffer", _BUFFERS, ids=lambda b: repr(b)[:30])
+def test_registry_buffer_matches_the_bot(bot, buffer):
+    bot({"resourceBuffer": buffer})
+    assert _registry_answers(bot.path) == _old_answers()
+
+
+@pytest.mark.parametrize("raw", ["", "{not json", "{}", '{"activeHours": {"start": 7, "end": 23}}'])
+def test_registry_matches_the_bot_on_raw_files(bot, raw):
+    bot(raw)
+    assert _registry_answers(bot.path) == _old_answers()
+
+
+def test_registry_matches_the_bot_without_a_file(bot):
+    assert _registry_answers(bot.path) == _old_answers()
+
+
+@pytest.mark.parametrize("env", [(0, 24), (7, 23), (8, 22)])
+def test_registry_matches_the_bot_for_other_env_windows(bot, monkeypatch, env):
+    monkeypatch.setattr(qp, "ACTIVE_HOURS_START", env[0])
+    monkeypatch.setattr(qp, "ACTIVE_HOURS_END", env[1])
+    for window in _WINDOWS + [_MISSING]:
+        bot(_file(window, _MISSING))
+        assert _registry_answers(bot.path, env) == _old_answers(), window
+
+
+def _random_value(rng, depth=0):
+    pick = rng.randrange(12)
+    if pick < 4:
+        return rng.randint(-3, 27)
+    if pick == 4:
+        return rng.choice([None, True, False])
+    if pick == 5:
+        return rng.choice(["7", "23", "a", "", "7.5", " 8 ", "-1", "24"])
+    if pick == 6:
+        return rng.choice([7.9, -0.5, 23.99, 1e3, float("nan")])
+    if pick == 7 and depth < 2:
+        return [_random_value(rng, depth + 1) for _ in range(rng.choice([0, 4, 5, 5, 5, 6]))]
+    if depth < 2:
+        return {k: _random_value(rng, depth + 1)
+                for k in rng.sample(["start", "end", "extra"], rng.randint(0, 3))}
+    return rng.randint(0, 24)
+
+
+def test_registry_matches_the_bot_on_random_files(bot, monkeypatch):
+    """5000 random files (fixed seed, so a failure reproduces). Wherever today's code gives an
+    answer, the registry must give the same one; where today's code crashes (a file that is not
+    a JSON object), the registry must give the env window and no buffer."""
+    rng = random.Random(16)
+    crashes = 0
+    for i in range(5000):
+        env = rng.choice([(0, 24), (7, 23), ENV_WINDOW])
+        monkeypatch.setattr(qp, "ACTIVE_HOURS_START", env[0])
+        monkeypatch.setattr(qp, "ACTIVE_HOURS_END", env[1])
+        if rng.random() < 0.05:
+            content = _random_value(rng)                              # maybe not an object at all
+        else:
+            content = {k: _random_value(rng) for k in
+                       rng.sample(["activeHours", "resourceBuffer", "other"], rng.randint(0, 3))}
+            if rng.random() < 0.7:
+                content["activeHours"] = {k: _random_value(rng, 2) for k in
+                                          rng.sample(["start", "end"], rng.randint(0, 2))}
+        bot.path.write_text(json.dumps(content))
+        new = _registry_answers(bot.path, env)
+        try:
+            old = _old_answers()
+        except AttributeError:
+            crashes += 1
+            assert not isinstance(content, dict), content
+            assert new == (env, [0, 0, 0, 0, 0]), content
+            continue
+        assert new == old, (i, content, env)
+    assert crashes, "the generator should also produce files that are not JSON objects"
+
+
+def test_non_object_files_read_as_no_settings(bot):
+    for raw in ("[1, 2]", "42", '"text"', "null", "true"):
+        bot(raw)
+        assert _registry_answers(bot.path) == (ENV_WINDOW, [0, 0, 0, 0, 0])
+
+
+def test_values_too_large_for_an_hour_are_unusable(bot):
+    bot('{"activeHours": {"start": Infinity, "end": 23}, "resourceBuffer": [Infinity, 0, 0, 0, 0]}')
+    assert _registry_answers(bot.path) == (ENV_WINDOW, [0, 0, 0, 0, 0])
+
+
+# ── registry: load / update / schema ─────────────────────────────────────────────
+
+def test_queue_defaults_leave_the_window_unset():
+    assert reg.defaults("queue") == {"activeHours": None, "resourceBuffer": [0, 0, 0, 0, 0]}
+    assert reg.path_of("queue").endswith("/queue_settings.json")
+
+
+def test_load_without_a_file(tmp_path):
+    assert reg.load("queue", str(tmp_path / "queue_settings.json")) == \
+        {"activeHours": None, "resourceBuffer": [0, 0, 0, 0, 0]}
+
+
+def test_load_keeps_halves_and_unknown_keys(tmp_path):
+    p = tmp_path / "queue_settings.json"
+    p.write_text(json.dumps({"activeHours": {"start": "7", "extra": 1}, "note": "x"}))
+    assert reg.load("queue", str(p)) == {"activeHours": {"start": 7},
+                                         "resourceBuffer": [0, 0, 0, 0, 0], "note": "x"}
+
+
+def test_load_does_not_range_check_the_window(tmp_path):
+    # the dashboard shows what is stored; resolve_hour_window decides what the bot uses
+    p = tmp_path / "queue_settings.json"
+    p.write_text(json.dumps({"activeHours": {"start": 22, "end": 6}}))
+    assert reg.load("queue", str(p))["activeHours"] == {"start": 22, "end": 6}
+
+
+def test_update_merges_and_never_writes_null(tmp_path):
+    p = str(tmp_path / "queue_settings.json")
+    reg.update("queue", {"resourceBuffer": [1, 2, 3, 4, 5]}, p)
+    assert json.load(open(p)) == {"resourceBuffer": [1, 2, 3, 4, 5]}           # no "activeHours": null
+    reg.update("queue", {"activeHours": {"start": 7, "end": 23}}, p)
+    assert json.load(open(p)) == {"resourceBuffer": [1, 2, 3, 4, 5], "activeHours": {"start": 7, "end": 23}}
+    reg.update("queue", {"resourceBuffer": [5, 4, 3, 2, 1]}, p)
+    assert json.load(open(p)) == {"resourceBuffer": [5, 4, 3, 2, 1], "activeHours": {"start": 7, "end": 23}}
+
+
+@pytest.mark.parametrize("changes", [
+    {"activeHours": None}, {"activeHours": [7, 23]}, {"activeHours": {}}, {"activeHours": {"start": "a"}},
+    {"resourceBuffer": [1, 2]}, {"resourceBuffer": ["a", 1, 2, 3, 4]}, {"resourceBuffer": None},
+    {"somethingElse": 1}, {}, None,
+])
+def test_update_keeps_what_is_stored_for_unusable_changes(tmp_path, changes):
+    p = str(tmp_path / "queue_settings.json")
+    reg.update("queue", {"activeHours": {"start": 7, "end": 23}, "resourceBuffer": [1, 2, 3, 4, 5]}, p)
+    reg.update("queue", changes, p)
+    assert json.load(open(p)) == {"activeHours": {"start": 7, "end": 23}, "resourceBuffer": [1, 2, 3, 4, 5]}
+
+
+def test_update_over_a_non_object_file(tmp_path):
+    p = tmp_path / "queue_settings.json"
+    p.write_text("[1, 2]")
+    reg.update("queue", {"activeHours": {"start": 7, "end": 23}}, str(p))
+    assert json.loads(p.read_text()) == {"activeHours": {"start": 7, "end": 23}, "resourceBuffer": [0, 0, 0, 0, 0]}
+
+
+def test_update_drops_an_unusable_stored_window(tmp_path):
+    # Junk under activeHours meant "env window" before and still does — it just leaves the file.
+    p = tmp_path / "queue_settings.json"
+    p.write_text(json.dumps({"activeHours": [7, 23], "resourceBuffer": [1, 2, 3, 4, 5]}))
+    reg.update("queue", {"resourceBuffer": [5, 4, 3, 2, 1]}, str(p))
+    assert json.loads(p.read_text()) == {"resourceBuffer": [5, 4, 3, 2, 1]}
+
+
+@pytest.mark.parametrize("start, end, ok", [
+    (0, 24, True), (6, 24, True), (0, 1, True), (23, 24, True),
+    (7, 7, False), (22, 6, False), (-1, 23, False), (7, 25, False), (24, 24, False),
+])
+def test_is_hour_window(start, end, ok):
+    assert reg.is_hour_window(start, end) is ok
+
+
+def test_resolve_hour_window():
+    assert reg.resolve_hour_window(None, (8, 22)) == (8, 22)
+    assert reg.resolve_hour_window({}, (8, 22)) == (8, 22)
+    assert reg.resolve_hour_window({"start": 6, "end": 24}, (8, 22)) == (6, 24)
+    assert reg.resolve_hour_window({"start": 10}, (8, 22)) == (10, 22)
+    assert reg.resolve_hour_window({"end": 20}, (8, 22)) == (8, 20)
+    assert reg.resolve_hour_window({"start": 23}, (8, 22)) == (8, 22)
+    assert reg.resolve_hour_window({"start": 22, "end": 6}, [0, 24]) == (0, 24)
+
+
+def test_queue_schema_feeds_the_bots_config_check(monkeypatch, tmp_path):
+    assert reg.schema("queue") == {"activeHours": dict, "resourceBuffer": list}
+    assert empire_utils._CONFIG_SCHEMAS["queue_settings.json"] == reg.schema("queue")
+    # the file as it is in production gives no warning
+    monkeypatch.setattr(empire_utils, "LOGS_DIR", str(tmp_path))
+    monkeypatch.setattr(empire_utils, "CONFIG_WARNINGS_PATH", str(tmp_path / "config_warnings.json"))
+    (tmp_path / "queue_settings.json").write_text(json.dumps(
+        {"activeHours": {"start": 6, "end": 24}, "resourceBuffer": [0, 50000, 0, 5000, 5000]}))
+    assert "queue_settings.json" not in empire_utils.validate_configs()
+    (tmp_path / "queue_settings.json").write_text(json.dumps({"activeHours": "7-23", "x": 1}))
+    assert len(empire_utils.validate_configs()["queue_settings.json"]) == 2
+
+
+def test_other_settings_are_unchanged_by_the_new_field_kinds(tmp_path):
+    # the new kinds must not leak into the existing fields' reading or writing
+    for name in reg.SPECS:
+        if name == "queue":
+            continue
+        d = reg.defaults(name)
+        assert None not in d.values(), name
+        p = str(tmp_path / reg.SPECS[name]["file"])
+        assert reg.update(name, {}, p) == reg.load(name, p)
+        assert set(json.load(open(p))) == set(d), name

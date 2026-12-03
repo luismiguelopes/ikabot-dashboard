@@ -61,6 +61,20 @@ def _str_list():
     return {"type": list, "default": []}
 
 
+def _hour_window():
+    """An optional {start, end} hour window (#16). Not set — None — means "no window here, use
+    the fallback", so it is never filled with a default and never written as null. A half may be
+    missing (the reader takes it from its fallback); a half that is present but cannot be read as
+    a whole hour makes the whole window unusable. Range checks belong to resolve_hour_window, so
+    the dashboard can still show what is stored."""
+    return {"type": dict, "default": None, "kind": "hour_window"}
+
+
+def _int_list(length, lo=None):
+    """Exactly `length` whole numbers (at least `lo`); anything else is unusable as a whole."""
+    return {"type": list, "default": [0] * length, "kind": "int_list", "length": length, "min": lo}
+
+
 def _wine_rules(s):
     s["targetHours"] = max(s["targetHours"], s["thresholdHours"])
     s["donorReserveHours"] = max(s["donorReserveHours"], s["targetHours"])
@@ -185,6 +199,15 @@ SPECS = {
             "checkMinutes":    _int(0, 0, 120),           # 0 = only on the hourly cycle
         },
     },
+    # #16: the active hours here are the ONE window for everything the bot does in the game
+    # (P13.32). No window stored = the env window (QUEUE_ACTIVE_HOURS, else SCAN_ACTIVE_HOURS).
+    "queue": {
+        "file": "queue_settings.json",
+        "fields": {
+            "activeHours":    _hour_window(),
+            "resourceBuffer": _int_list(5, lo=0),   # [wood, wine, marble, crystal, sulfur] kept back
+        },
+    },
     "alert_thresholds": {                                 # dashboard only (wine / storage alerts)
         "file": "alert_thresholds.json",
         "fields": {
@@ -202,6 +225,8 @@ def path_of(name):
 
 def _default(field):
     d = field["default"]
+    if d is None:
+        return None
     if callable(d):
         return d()
     return list(d) if isinstance(d, list) else dict(d) if isinstance(d, dict) else d
@@ -228,6 +253,10 @@ def schema(name):
 
 def _coerce(field, value):
     """The value as the field's type, within its limits — or None if it cannot be read."""
+    if field.get("kind") == "hour_window":
+        return _coerce_hour_window(value)
+    if field.get("kind") == "int_list":
+        return _coerce_int_list(field, value)
     kind = field["type"]
     try:
         if kind is bool:
@@ -263,6 +292,45 @@ def _coerce(field, value):
         return v
     except (TypeError, ValueError):
         return None
+
+
+def _coerce_hour_window(value):
+    if not isinstance(value, dict):
+        return None
+    out = {}
+    for half in ("start", "end"):
+        if half in value:
+            try:
+                out[half] = int(value[half])
+            except (TypeError, ValueError, OverflowError):
+                return None
+    return out or None
+
+
+def _coerce_int_list(field, value):
+    if not isinstance(value, (list, tuple)) or len(value) != field["length"]:
+        return None
+    try:
+        out = [int(v) for v in value]
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if field.get("min") is not None:
+        out = [max(field["min"], v) for v in out]
+    return out
+
+
+def is_hour_window(start, end):
+    """One stretch within the day: it cannot cross midnight and cannot be empty."""
+    return 0 <= start < end <= 24
+
+
+def resolve_hour_window(window, fallback):
+    """(start, end) of a window read through load(): a missing half comes from `fallback`, and
+    a window that is not one stretch within the day — or no window at all — gives `fallback`."""
+    if not window:
+        return tuple(fallback)
+    start, end = window.get("start", fallback[0]), window.get("end", fallback[1])
+    return (start, end) if is_hour_window(start, end) else tuple(fallback)
 
 
 def _read(path):
@@ -302,9 +370,12 @@ def update(name, changes, path=None):
             current[key] = value
     if spec.get("rules"):
         spec["rules"](current)
+    # An optional field that is not set stays out of the file (never written as null).
+    stored = {k: v for k, v in current.items()
+              if not (v is None and k in spec["fields"] and spec["fields"][k]["default"] is None)}
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = "%s.tmp.%d" % (path, os.getpid())
     with open(tmp, "w") as f:
-        json.dump(current, f, indent=2)
+        json.dump(stored, f, indent=2)
     os.replace(tmp, path)
     return current
