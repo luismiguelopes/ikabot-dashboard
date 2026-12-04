@@ -107,3 +107,27 @@ def test_world_scan_radius_wrong_type_is_flagged(monkeypatch, tmp_path):
     _write(tmp_path, "world_scan_settings.json", {"enabled": True, "radius": "wide"})
     warnings = eu.validate_configs()
     assert any("radius" in w for w in warnings["world_scan_settings.json"])
+
+
+def test_warnings_follow_log_lang(monkeypatch, tmp_path):
+    """The warnings are written for the dashboard, so they follow LOG_LANG like the log.
+    With pt the text is exactly what it was before it went through lm()."""
+    _point_logs_at(monkeypatch, tmp_path)
+    _write(tmp_path, "espionage_settings.json", {"minLootTotl": 1, "minLootTotal": "lots"})
+    monkeypatch.setattr(eu, "LOG_LANG", "pt")
+    assert eu.validate_configs()["espionage_settings.json"] == [
+        "chave desconhecida 'minLootTotl' — typo? (ignorada, usa-se o default)",
+        "'minLootTotal' é str, esperado int",
+    ]
+    monkeypatch.setattr(eu, "LOG_LANG", "en")
+    assert eu.validate_configs()["espionage_settings.json"] == [
+        "unknown key 'minLootTotl' — typo? (ignored, the default is used)",
+        "'minLootTotal' is str, expected int",
+    ]
+
+
+def test_key_with_braces_is_reported_verbatim(monkeypatch, tmp_path):
+    """A key is a value passed to lm(), never part of the template, so braces in it are kept."""
+    _point_logs_at(monkeypatch, tmp_path)
+    _write(tmp_path, "farm_settings.json", {"{oops}": 1})
+    assert any("'{oops}'" in w for w in eu.validate_configs()["farm_settings.json"])
