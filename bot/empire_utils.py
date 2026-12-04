@@ -422,6 +422,18 @@ _LM = {
         "en": "[config] espionage_settings: garrisonThresholds (legacy) → garrisonThresholdTotal={total}",
         "pt": "[config] espionage_settings: garrisonThresholds (legado) → garrisonThresholdTotal={total}",
     },
+    "config_unknown_key": {
+        "en": "unknown key '{name}' — typo? (ignored, the default is used)",
+        "pt": "chave desconhecida '{name}' — typo? (ignorada, usa-se o default)",
+    },
+    "config_wrong_type": {
+        "en": "'{name}' is {got}, expected {expected}",
+        "pt": "'{name}' é {got}, esperado {expected}",
+    },
+    "config_warning": {
+        "en": "[config] {file}: {warning}",
+        "pt": "[config] {file}: {warning}",
+    },
     "requests_hour_summary": {
         "en": "[requests] {hour}h: {total} game requests (GET {get}, POST {post}, +~{tokens} token GET) — {detail}",
         "pt": "[pedidos] {hour}h: {total} pedidos ao jogo (GET {get}, POST {post}, +~{tokens} GET de token) — {detail}",
@@ -2086,14 +2098,14 @@ def validate_configs():
         file_warnings = []
         for key, value in data.items():
             if key not in schema:
-                file_warnings.append(f"chave desconhecida '{key}' — typo? (ignorada, usa-se o default)")
+                file_warnings.append(lm("config_unknown_key", name=key))
             elif not _type_ok(value, schema[key]):
-                file_warnings.append(
-                    f"'{key}' é {type(value).__name__}, esperado {schema[key].__name__}")
+                file_warnings.append(lm("config_wrong_type", name=key, got=type(value).__name__,
+                                        expected=schema[key].__name__))
         if file_warnings:
             warnings[fname] = file_warnings
             for w in file_warnings:
-                logger.warning("[config] %s: %s", fname, w)
+                logger.warning(lm("config_warning", file=fname, warning=w))
     try:
         os.makedirs(LOGS_DIR, exist_ok=True)
         atomic_write_json(CONFIG_WARNINGS_PATH, warnings)
