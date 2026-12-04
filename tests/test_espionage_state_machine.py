@@ -301,7 +301,7 @@ def test_collect_garrison_times_out(monkeypatch):
     em.collect_garrison_results(session=object())
     m = h["missions"][0]
     assert m["state"] == "DONE"
-    assert "não encontrado" in m["garrisonResult"]["error"]
+    assert m["garrisonResult"]["error"] == em.lm("espionage_err_garrison_report_missing")
 
 
 # ── Movements leg (fleet targets): garrison → WAITING_FOR_MOVEMENTS → DONE ───────
@@ -1105,7 +1105,7 @@ def test_execute_cheat_flag_fails_without_retry(monkeypatch):
     em.execute_waiting_missions(session=object())
     m = h["missions"][0]
     assert m["state"] == "FAILED"
-    assert "batota" in m["error"]
+    assert m["error"] == em.lm("espionage_err_cheat_flag")
     assert not em._spy_pool_gone(m["error"])     # spies still stationed → reusable
     assert len(calls) == 1
 

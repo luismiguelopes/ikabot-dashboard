@@ -2045,9 +2045,15 @@ def _save_json(path, data):
     _atomic_write_json(path, data, indent=2)
 
 
-_SPY_GONE_MARKERS = ("não encontrado ao tentar executar", "possivelmente capturado",
-                     "servidor rejeitou o dispatch", "não está inactivo", "férias",
-                     "espiões insuficientes", "reposto no arranque")
+# Copy of espionage_manager._SPY_GONE_MARKERS (the bot module is not mounted here): Portuguese
+# and English, since mission errors follow LOG_LANG. test_spy_error_texts.py keeps them equal.
+_SPY_GONE_MARKERS = ("não encontrado ao tentar executar", "not found when trying to execute",
+                     "possivelmente capturado", "possibly captured",
+                     "servidor rejeitou o dispatch", "server rejected the dispatch",
+                     "não está inactivo", "no longer inactive",
+                     "férias", "player on vacation",
+                     "espiões insuficientes", "not enough spies",
+                     "reposto no arranque")
 
 
 def _missions_newest_first(missions, city_id):

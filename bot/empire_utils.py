@@ -1713,6 +1713,101 @@ _LM = {
         "en": "[pause] paused — build queue skipped",
         "pt": "[pause] em pausa — fila de construção ignorada",
     },
+    # ── espionage: mission errors (data saved on the mission, shown in the dashboard) ──
+    # Some of these mean the spies are gone: espionage_manager._SPY_GONE_MARKERS (and its
+    # copy in app.py) must match them in BOTH languages — see test_spy_error_texts.py.
+    "espionage_err_dispatch_exception": {
+        "en": "Dispatch failed: {error}",
+        "pt": "Despacho falhou: {error}",
+    },
+    "espionage_err_vacation": {
+        "en": "Player on vacation — infiltration refused by the game",
+        "pt": "Jogador em férias — infiltração recusada pelo jogo",
+    },
+    "espionage_err_not_inactive": {
+        "en": "Player is no longer inactive — spies not sent (they would have been captured)",
+        "pt": "Jogador já não está inactivo — espiões não enviados (teriam sido capturados)",
+    },
+    "espionage_err_not_enough_spies": {
+        "en": "Not enough spies: {available} in the town, {requested} requested",
+        "pt": "Espiões insuficientes: {available} na cidade, {requested} pedidos",
+    },
+    "espionage_err_dispatch_rejected": {
+        "en": "Server rejected the dispatch (types {types}): {reason}",
+        "pt": "Servidor rejeitou o dispatch (tipos {types}): {reason}",
+    },
+    "espionage_err_no_text": {
+        "en": "no text",
+        "pt": "sem texto",
+    },
+    "espionage_err_no_detail": {
+        "en": "no detail",
+        "pt": "sem detalhe",
+    },
+    "espionage_err_no_arrival": {
+        "en": "No arrival detected after 3h — possibly captured",
+        "pt": "Sem chegada detectada após 3h — possivelmente capturado",
+    },
+    "espionage_err_view_unreachable": {
+        "en": "Espionage view unreachable ({n}x) — mission abandoned (spy still stationed)",
+        "pt": "Vista da espionagem inacessível ({n}x) — missão abandonada (espião continua estacionado)",
+    },
+    "espionage_err_spy_vanished": {
+        "en": "Spy not found when trying to execute — possibly detected",
+        "pt": "Espião não encontrado ao tentar executar — possivelmente detectado",
+    },
+    "espionage_err_cheat_flag": {
+        "en": "executeMission flagged as cheating by the game — not repeated (spy still stationed)",
+        "pt": "executeMission marcado como batota pelo jogo — não repetido (espião continua estacionado)",
+    },
+    "espionage_err_no_feedback": {
+        "en": "executeMission without feedback — the mission did not run (spy still stationed)",
+        "pt": "executeMission sem feedback — missão não executou (espião continua estacionado)",
+    },
+    "espionage_err_rejected": {
+        "en": "executeMission rejected by the server ({n}x) — spy may still be stationed{reason}",
+        "pt": "executeMission rejeitado pelo servidor ({n}x) — espião pode continuar estacionado{reason}",
+    },
+    "espionage_err_reason_suffix": {
+        "en": " — reason: {reason}",
+        "pt": " — motivo: {reason}",
+    },
+    "espionage_err_rejected_retry": {
+        "en": "executeMission rejected — retry {n}/{max} in {secs}s",
+        "pt": "executeMission rejeitado — retry {n}/{max} em {secs}s",
+    },
+    "espionage_err_report_all_lost": {
+        "en": "Mission failed in the game — {lost}/{sent} agents lost (possibly captured)",
+        "pt": "Missão falhada no jogo — {lost}/{sent} agentes perdidos (possivelmente capturado)",
+    },
+    "espionage_err_report_some_lost": {
+        "en": "Mission failed in the game — {lost}/{sent} agents lost, spy still stationed",
+        "pt": "Missão falhada no jogo — {lost}/{sent} agentes perdidos, espião continua estacionado",
+    },
+    "espionage_err_report_no_data": {
+        "en": "Mission failed in the game (report without data)",
+        "pt": "Missão falhada no jogo (relatório sem dados)",
+    },
+    "espionage_err_mission_failed": {
+        "en": "Spy mission failed",
+        "pt": "Missão de espionagem falhou",
+    },
+    "espionage_err_report_missing": {
+        "en": "Report not found after 2h",
+        "pt": "Relatório não encontrado após 2h",
+    },
+    "espionage_err_garrison_view_unreachable": {
+        "en": "espionage view unreachable",
+        "pt": "vista da espionagem inacessível",
+    },
+    "espionage_err_garrison_rejected": {
+        "en": "executeMission garrison rejected",
+        "pt": "executeMission garrison rejeitado",
+    },
+    "espionage_err_garrison_report_missing": {
+        "en": "Garrison report not found after 2h",
+        "pt": "Relatório garrison não encontrado após 2h",
+    },
 }
 
 
