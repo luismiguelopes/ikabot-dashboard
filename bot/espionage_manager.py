@@ -182,7 +182,7 @@ def _notify_new_failures(before, after):
         try:
             from telegram_notifier import notify_spy_failed
             notify_spy_failed(m.get("targetCityName", "?"), m.get("targetPlayerName", "?"),
-                              str(m.get("error") or "sem detalhe")[:200],
+                              str(m.get("error") or lm("espionage_err_no_detail"))[:200],
                               _spy_pool_gone(m.get("error")))
         except Exception:
             pass
@@ -484,7 +484,7 @@ def process_dispatch_queue(session):
         except Exception as exc:
             logger.error(lm("espionage_dispatch_item_invalid", item=item), exc_info=True)
             try:
-                _append_failed_mission(item, "Despacho falhou: %s" % exc)
+                _append_failed_mission(item, lm("espionage_err_dispatch_exception", error=exc))
             except Exception:
                 pass
         finally:
@@ -536,9 +536,8 @@ def _dispatch_item(session, item, spy_data):
                               city=item.get("targetCityName", target_cid)), exc_info=True)
             confirmed = None
         if confirmed is False or confirmed == "vacation":
-            reason = ("Jogador em férias — infiltração recusada pelo jogo"
-                      if confirmed == "vacation"
-                      else "Jogador já não está inactivo — espiões não enviados (teriam sido capturados)")
+            reason = (lm("espionage_err_vacation") if confirmed == "vacation"
+                      else lm("espionage_err_not_inactive"))
             logger.warning(lm("espionage_dispatch_cancelled",
                               player=item["targetPlayerName"], city=item["targetCityName"],
                               reason=reason))
@@ -560,7 +559,7 @@ def _dispatch_item(session, item, spy_data):
                            sending=lm_int(dispatchable)))
             num_agents = dispatchable
         else:
-            error = f"Espiões insuficientes: {dispatchable} na cidade, {num_agents} pedidos"
+            error = lm("espionage_err_not_enough_spies", available=dispatchable, requested=num_agents)
             logger.warning(lm("espionage_precheck_failed",
                               player=item["targetPlayerName"], error=error))
             _append_failed_mission(item, error)
@@ -698,11 +697,11 @@ def _dispatch_spy(session, origin_city_id, target_city_id, target_island_id,
             # The game's reason lives in provideFeedback[].text — the raw response starts with a
             # long updateGlobalData blob, so a truncated raw dump never reached it (we spent days
             # seeing only "types=[11, 11]" with no reason).
-            reason = " | ".join(t for t in feedback_texts if t) or "sem texto"
+            reason = " | ".join(t for t in feedback_texts if t) or lm("espionage_err_no_text")
             logger.warning(lm("espionage_dispatch_failed",
                               player=target_player_name, city=target_city_name,
                               types=feedback_types, reason=reason))
-            return False, f"Servidor rejeitou o dispatch (tipos {feedback_types}): {reason}"
+            return False, lm("espionage_err_dispatch_rejected", types=feedback_types, reason=reason)
     except Exception as e:
         logger.error("[espionage] dispatch exception: %s", e)
         return False, str(e)
@@ -1300,10 +1299,10 @@ def _failed_report_error(report):
     says all of them were lost (lost == sent) — that wording is a spy-gone marker."""
     lost, sent = report.get("lostAgents"), report.get("sentAgents")
     if sent and lost is not None and lost >= sent:
-        return "Missão falhada no jogo — %d/%d agentes perdidos (possivelmente capturado)" % (lost, sent)
+        return lm("espionage_err_report_all_lost", lost=lm_int(lost), sent=lm_int(sent))
     if sent is not None and lost is not None:
-        return "Missão falhada no jogo — %d/%d agentes perdidos, espião continua estacionado" % (lost, sent)
-    return "Missão falhada no jogo (relatório sem dados)"
+        return lm("espionage_err_report_some_lost", lost=lm_int(lost), sent=lm_int(sent))
+    return lm("espionage_err_report_no_data")
 
 
 def _is_new_report(report_id, baseline):
@@ -1517,7 +1516,7 @@ def check_spy_arrivals(session):
             changed = True
         elif active_elapsed(m.get("dispatchedAt", 0), now) > _SPY_ARRIVAL_TIMEOUT_SECS:  # B7: discounts downtime
             missions[i]["state"] = "FAILED"
-            missions[i]["error"] = "Sem chegada detectada após 3h — possivelmente capturado"
+            missions[i]["error"] = lm("espionage_err_no_arrival")
             logger.warning(lm("espionage_no_arrival_failed", city=m["targetCityName"]))
             changed = True
         elif execute_after and now >= execute_after - 120:
@@ -1604,8 +1603,8 @@ def execute_waiting_missions(session):
         if spy_count is None:
             if not _view_unreachable(missions, i, "executeAfter", now):
                 missions[i]["state"] = "FAILED"
-                missions[i]["error"] = ("Vista da espionagem inacessível (%dx) — missão abandonada "
-                                        "(espião continua estacionado)" % _VIEW_FETCH_MAX_FAILS)
+                missions[i]["error"] = lm("espionage_err_view_unreachable",
+                                          n=lm_int(_VIEW_FETCH_MAX_FAILS))
                 logger.warning(lm("espionage_view_unreachable_failed",
                                   city=m["targetCityName"], n=lm_int(_VIEW_FETCH_MAX_FAILS)))
             changed = True
@@ -1613,7 +1612,7 @@ def execute_waiting_missions(session):
         missions[i]["viewFailures"] = 0
         if not spy_count:
             missions[i]["state"] = "FAILED"
-            missions[i]["error"] = "Espião não encontrado ao tentar executar — possivelmente detectado"
+            missions[i]["error"] = lm("espionage_err_spy_vanished")
             logger.warning(lm("espionage_spy_vanished", city=m["targetCityName"]))
             changed = True
             continue
@@ -1655,8 +1654,7 @@ def execute_waiting_missions(session):
             # Never repeat a call the game flagged: fail now, spies stay stationed (reusable —
             # the next run re-reads the safehouse and sends only what is there).
             missions[i]["state"] = "FAILED"
-            missions[i]["error"] = ("executeMission marcado como batota pelo jogo — não repetido "
-                                    "(espião continua estacionado)")
+            missions[i]["error"] = lm("espionage_err_cheat_flag")
             missions[i]["warehouseRetries"] = 0
             _alert_cheat_flag(m, "armazém")
         elif reason == "no_feedback":
@@ -1666,7 +1664,7 @@ def execute_waiting_missions(session):
             # retries all no-op'd), so give up this round immediately. The spy stays
             # stationed (spy_count > 0 above), so the mission is still reusable/recallable.
             missions[i]["state"] = "FAILED"
-            missions[i]["error"] = "executeMission sem feedback — missão não executou (espião continua estacionado)"
+            missions[i]["error"] = lm("espionage_err_no_feedback")
             missions[i]["warehouseRetries"] = 0
             logger.info(lm("espionage_warehouse_not_run", city=m["targetCityName"]))
         else:
@@ -1677,18 +1675,18 @@ def execute_waiting_missions(session):
             missions[i]["warehouseRetries"] = retries
             if retries >= _WAREHOUSE_MAX_RETRIES:
                 missions[i]["state"] = "FAILED"
-                missions[i]["error"] = ("executeMission rejeitado pelo servidor (%dx) — "
-                                        "espião pode continuar estacionado%s"
-                                        % (retries, (" — motivo: " + _last_execute_feedback)
-                                           if _last_execute_feedback else ""))
+                missions[i]["error"] = lm(
+                    "espionage_err_rejected", n=lm_int(retries),
+                    reason=(lm("espionage_err_reason_suffix", reason=_last_execute_feedback)
+                            if _last_execute_feedback else ""))
                 logger.warning(lm("espionage_warehouse_rejected_failed",
                                   city=m["targetCityName"], n=lm_int(retries)))
             else:
                 backoff = random.randint(90, 240) * retries
                 missions[i]["state"] = "WAITING_AT_CITY"
                 missions[i]["executeAfter"] = now + backoff
-                missions[i]["error"] = ("executeMission rejeitado — retry %d/%d em %ds"
-                                        % (retries, _WAREHOUSE_MAX_RETRIES, backoff))
+                missions[i]["error"] = lm("espionage_err_rejected_retry", n=lm_int(retries),
+                                          max=lm_int(_WAREHOUSE_MAX_RETRIES), secs=lm_int(backoff))
                 logger.info(lm("espionage_warehouse_rejected_retry",
                                city=m["targetCityName"], n=lm_int(retries),
                                max=lm_int(_WAREHOUSE_MAX_RETRIES), secs=lm_int(backoff)))
@@ -1822,7 +1820,7 @@ def collect_mission_results(session):
                     )
             else:
                 missions[i]["state"] = "FAILED"
-                missions[i]["error"] = "Missão de espionagem falhou"
+                missions[i]["error"] = lm("espionage_err_mission_failed")
                 logger.info(lm("espionage_warehouse_failed", city=m["targetCityName"]))
 
             matched = True
@@ -1831,7 +1829,7 @@ def collect_mission_results(session):
 
         if not matched and active_elapsed(m.get("executedAt", 0), now) > 7200:  # B7: discount downtime
             missions[i]["state"] = "FAILED"
-            missions[i]["error"] = "Relatório não encontrado após 2h"
+            missions[i]["error"] = lm("espionage_err_report_missing")
             logger.warning(lm("espionage_report_missing_failed", city=m["targetCityName"]))
             changed = True
         elif not matched:
@@ -1867,7 +1865,7 @@ def execute_garrison_missions(session):
         if spy_count is None:
             if not _view_unreachable(missions, i, "garrisonExecuteAfter", now):
                 missions[i]["state"] = "DONE"
-                missions[i]["garrisonResult"] = {"error": "vista da espionagem inacessível"}
+                missions[i]["garrisonResult"] = {"error": lm("espionage_err_garrison_view_unreachable")}
                 logger.warning(lm("espionage_view_unreachable_warehouse_only",
                                   city=m["targetCityName"], n=lm_int(_VIEW_FETCH_MAX_FAILS)))
             changed = True
@@ -1902,7 +1900,7 @@ def execute_garrison_missions(session):
             logger.info(lm("espionage_garrison_executed", city=m["targetCityName"]))
         else:
             missions[i]["state"] = "DONE"
-            missions[i]["garrisonResult"] = {"error": "executeMission garrison rejeitado"}
+            missions[i]["garrisonResult"] = {"error": lm("espionage_err_garrison_rejected")}
             logger.warning(lm("espionage_garrison_rejected", city=m["targetCityName"]))
         changed = True
 
@@ -2013,7 +2011,7 @@ def collect_garrison_results(session):
 
         if not matched and active_elapsed(m.get("garrisonExecutedAt", 0), now) > 7200:  # B7: discount downtime
             missions[i]["state"] = "DONE"
-            missions[i]["garrisonResult"] = {"error": "Relatório garrison não encontrado após 2h"}
+            missions[i]["garrisonResult"] = {"error": lm("espionage_err_garrison_report_missing")}
             logger.warning(lm("espionage_garrison_report_missing", city=m["targetCityName"]))
             changed = True
         elif not matched:
@@ -2192,14 +2190,23 @@ def collect_movements_results(session):
 # FAILED reasons that mean no spy is stationed any more (captured / vanished) or ever was
 # (the dispatch was refused or never attempted). Re-arming such a mission only burns a
 # safehouse fetch + a farm scout attempt on a ghost.
+# Lower case; matched against the lowered error. Each reason is listed in Portuguese AND in
+# English: the error follows LOG_LANG, and missions saved before #48 keep their Portuguese
+# text. Keep in step with the copy in ikabot_gui/app.py (test_spy_error_texts.py checks both).
 _SPY_GONE_MARKERS = (
     "não encontrado ao tentar executar",   # safehouse showed 0 spies
-    "possivelmente capturado",             # never arrived
+    "not found when trying to execute",
+    "possivelmente capturado",             # never arrived / every agent lost
+    "possibly captured",
     "servidor rejeitou o dispatch",        # sendSpy refused → nothing left home
+    "server rejected the dispatch",
     "não está inactivo",                   # dispatch cancelled by the reactivation guard
+    "no longer inactive",
     "férias",                              # dispatch cancelled: vacation
+    "player on vacation",
     "espiões insuficientes",               # dispatch cancelled: no spies at origin
-    "reposto no arranque",                 # manual clean-start reset
+    "not enough spies",
+    "reposto no arranque",                 # manual clean-start reset (old missions only)
 )
 
 
