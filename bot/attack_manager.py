@@ -17,7 +17,7 @@ import random
 import time
 import unicodedata
 
-from empire_utils import LOGS_DIR, lm, logger, save_capture
+from empire_utils import LOGS_DIR, lm, lm_int, logger, save_capture
 from empire_utils import atomic_write_json
 
 OWN_CITIES_PATH = os.path.join(LOGS_DIR, "own_cities.json")
@@ -820,7 +820,7 @@ def process_attack_queue(session, in_active_hours=True):
                 else:
                     try:
                         from telegram_notifier import notify_queue_item_dropped
-                        notify_queue_item_dropped("combat", "%s (%s)" % (item.get("targetCityName", "?"), item.get("targetPlayerName", "?")), "adiado %d vezes por falta de navios" % deferrals)
+                        notify_queue_item_dropped("combat", "%s (%s)" % (item.get("targetCityName", "?"), item.get("targetPlayerName", "?")), lm("attack_dropped_reason", n=lm_int(deferrals)))
                     except Exception:
                         pass
             else:

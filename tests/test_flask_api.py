@@ -464,6 +464,7 @@ def test_notify_settings_rejects_non_discord_webhook(monkeypatch, tmp_path):
 def test_notify_test_reports_each_channel(monkeypatch, tmp_path):
     c = _tg_client(monkeypatch, tmp_path)
     tg = sys.modules["telegram_notifier"]   # whichever stub another test module registered
+    monkeypatch.setattr(tg, "_t", lambda key, **kw: key, raising=False)
     monkeypatch.setattr(tg, "_send",
                         lambda text, level="info", **kw: {"telegram": None, "discord": True},
                         raising=False)

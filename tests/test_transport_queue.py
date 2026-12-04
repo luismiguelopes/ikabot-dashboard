@@ -523,4 +523,5 @@ def test_transport_dropped_after_three_failures_is_notified(monkeypatch):
     monkeypatch.setattr(empire_utils, "is_paused", lambda: False)
     tm.process_transport_queue(session=None, in_active_hours=True)
     assert removed == [5]
-    assert notes == [("transport", "Src → Dest", "falhou 3 vezes: sem navios")]
+    assert notes == [("transport", "Src → Dest",
+                      empire_utils.lm("transport_dropped_reason", n=3, error="sem navios"))]

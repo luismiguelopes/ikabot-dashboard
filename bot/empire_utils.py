@@ -580,6 +580,10 @@ _LM = {
         "pt": "[db] snapshot/histórico do império não ficou gravado",
     },
     # ── build queue and smart_sleep (queue_processor) ──
+    "queue_dropped_reason": {
+        "en": "{n} failed attempts in a row",
+        "pt": "{n} tentativas falhadas seguidas",
+    },
     "queue_read_failed": {
         "en": "[build] reading the build queue failed",
         "pt": "[build] leitura da fila de construção falhou",
@@ -637,6 +641,10 @@ _LM = {
         "pt": "      -> [aviso] {n} tentativas falhadas consecutivas para {building}. A remover da fila.",
     },
     # ── scheduled transports (transport_manager) ──
+    "transport_dropped_reason": {
+        "en": "failed {n} times: {error}",
+        "pt": "falhou {n} vezes: {error}",
+    },
     "transport_queue_read_failed": {
         "en": "[transport] reading the queue failed",
         "pt": "[transport] leitura da fila falhou",
@@ -720,6 +728,22 @@ _LM = {
         "pt": "[wine] envio de {src} → {dest} recusado",
     },
     # ── wine buyer (transport_manager) ──
+    "wine_buy_blocked_gold_floor": {
+        "en": "gold at the floor",
+        "pt": "ouro no piso",
+    },
+    "wine_buy_blocked_gold_detail": {
+        "en": "{gold} gold, floor {floor}",
+        "pt": "{gold} ouro, piso {floor}",
+    },
+    "wine_buy_blocked_no_ships": {
+        "en": "no free ships",
+        "pt": "sem navios livres",
+    },
+    "wine_buy_blocked_kept_for_farm": {
+        "en": "kept for the farm",
+        "pt": "reservados para o farm",
+    },
     "wine_buy_status_write_failed": {
         "en": "[wine-buy] failed to write status",
         "pt": "[wine-buy] falha a escrever status",
@@ -782,6 +806,10 @@ _LM = {
         "pt": "[db] player_marks.json fundido na base de dados ({added} marcas novas, {updated} actualizadas) e retirado",
     },
     # ── attacks: queue, senders and coupled waves (attack_manager) ──
+    "attack_dropped_reason": {
+        "en": "held back {n} times for lack of ships",
+        "pt": "adiado {n} vezes por falta de navios",
+    },
     "attack_queue_read_failed": {
         "en": "[attack] reading the queue failed",
         "pt": "[attack] leitura da fila falhou",
