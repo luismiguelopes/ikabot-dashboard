@@ -16,7 +16,7 @@ import os
 import random
 import time
 
-from empire_utils import LOGS_DIR, lm, logger
+from empire_utils import LOGS_DIR, lm, lm_int, logger
 import settings_registry
 from empire_utils import atomic_write_json
 
@@ -202,7 +202,7 @@ def process_transport_queue(session, in_active_hours=True):
                 logger.warning(lm("transport_dropped", n=int(retries), error=error))
                 try:
                     from telegram_notifier import notify_queue_item_dropped
-                    notify_queue_item_dropped("transport", "%s → %s" % (item.get("originCityName", "?"), item.get("destCityName", "?")), "falhou %d vezes: %s" % (retries, error))
+                    notify_queue_item_dropped("transport", "%s → %s" % (item.get("originCityName", "?"), item.get("destCityName", "?")), lm("transport_dropped_reason", n=lm_int(retries), error=error))
                 except Exception:
                     pass
             else:
@@ -938,7 +938,8 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
     budget = min(gold - gold_floor, int(settings["maxSpendPerCycle"]))
     if budget <= 0:
         logger.info(lm("wine_buy_gold_floor", gold=int(gold), floor=int(gold_floor)))
-        _notify_buy_blocked("ouro no piso", f"{gold} ouro, piso {gold_floor}")
+        _notify_buy_blocked(lm("wine_buy_blocked_gold_floor"),
+                            lm("wine_buy_blocked_gold_detail", gold=gold, floor=gold_floor))
         _write_wine_buy_status({"dryRun": dry, "deficit": deficit, "bought": 0, "spent": 0,
                                 "gold": gold, "note": "ouro no piso", "buys": []})
         return
@@ -965,7 +966,7 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
             pass
     if not dry and ships <= 0:
         logger.info(lm("wine_buy_no_free_ships"))
-        _notify_buy_blocked("sem navios livres", "reservados para o farm")
+        _notify_buy_blocked(lm("wine_buy_blocked_no_ships"), lm("wine_buy_blocked_kept_for_farm"))
         _write_wine_buy_status({"dryRun": dry, "deficit": deficit, "bought": 0, "spent": 0,
                                 "gold": gold, "note": "sem navios livres", "buys": []})
         return

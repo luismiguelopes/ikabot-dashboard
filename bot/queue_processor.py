@@ -18,7 +18,7 @@ from empire_utils import (
     LOGS_DIR, QUEUE_SETTINGS_PATH, UPDATE_INTERVAL,
     ACTIVE_HOURS_START, ACTIVE_HOURS_END,
     FORCE_EMPIRE_FLAG, FORCE_QUEUE_FLAG, FORCE_MOVEMENTS_FLAG,
-    FORCE_IMPORT_REPORTS_FLAG, FORCE_MILITARY_FLAG, FORCE_COSTS_FLAG, FORCE_WINE_BUY_FLAG, lm, logger,
+    FORCE_IMPORT_REPORTS_FLAG, FORCE_MILITARY_FLAG, FORCE_COSTS_FLAG, FORCE_WINE_BUY_FLAG, lm, lm_int, logger,
 )
 from empire_utils import atomic_write_json
 import settings_registry
@@ -1006,7 +1006,7 @@ def _count_failed_attempt(items, item, city_name):
         items.pop(0)
         try:
             from telegram_notifier import notify_queue_item_dropped
-            notify_queue_item_dropped("build", "%s — %s" % (city_name, item["building"]), "%d tentativas falhadas seguidas" % item["failedAttempts"])
+            notify_queue_item_dropped("build", "%s — %s" % (city_name, item["building"]), lm("queue_dropped_reason", n=lm_int(item["failedAttempts"])))
         except Exception:
             pass
 

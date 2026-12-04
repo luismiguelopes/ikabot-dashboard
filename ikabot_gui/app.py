@@ -914,7 +914,7 @@ def api_telegram_settings_test():
     (True = sent, False = failed, None = not configured)."""
     try:
         import telegram_notifier as _tg
-        results = _tg._send("🤖 <b>Teste de notificação</b>\nikabot dashboard — este canal está a funcionar.",
+        results = _tg._send(_tg._t("test_message"),
                             level="success", force=True)
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500

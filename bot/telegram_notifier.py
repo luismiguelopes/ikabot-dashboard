@@ -42,6 +42,295 @@ _offline_notified: bool = False
 _once_keys: set = set()
 
 
+# ── Message texts (#48) ───────────────────────────────────────────────────────
+# Every alert text, in English and Portuguese, picked by LOG_LANG like the bot's log (lm()).
+# This module also runs in the dashboard container, which has no empire_utils, so it keeps
+# its own table. Values passed in are already escaped (_esc) or numbers; never put game text
+# in a template. pt = the exact text the alerts had before.
+_LANG = os.getenv("LOG_LANG", "en")
+
+_NM = {
+    "started": {
+        "en": "🤖 <b>Ikabot started</b> — cycle #{cycle}",
+        "pt": "🤖 <b>Ikabot iniciado</b> — ciclo #{cycle}",
+    },
+    "test_message": {
+        "en": "🤖 <b>Test notification</b>\nikabot dashboard — this channel is working.",
+        "pt": "🤖 <b>Teste de notificação</b>\nikabot dashboard — este canal está a funcionar.",
+    },
+    "construction_done": {
+        "en": "🏗️ <b>Construction finished</b>\n{city} — {building} level {level}",
+        "pt": "🏗️ <b>Construção concluída</b>\n{city} — {building} nível {level}",
+    },
+    "transport_error": {
+        "en": "⚠️ <b>Transport error</b>\n{city} ← {resource} from {origin}",
+        "pt": "⚠️ <b>Erro de transporte</b>\n{city} ← {resource} de {origin}",
+    },
+    "dropped_transport": {
+        "en": "Transport removed from the queue",
+        "pt": "Transporte removido da fila",
+    },
+    "dropped_build": {
+        "en": "Construction removed from the queue",
+        "pt": "Construção removida da fila",
+    },
+    "dropped_combat": {
+        "en": "Attack removed from the queue",
+        "pt": "Ataque removido da fila",
+    },
+    "dropped_other": {
+        "en": "Item removed from the queue",
+        "pt": "Item removido da fila",
+    },
+    "wine_critical": {
+        "en": "🍷 <b>Wine critical</b>\n{city} — {hours:.1f}h left",
+        "pt": "🍷 <b>Vinho crítico</b>\n{city} — {hours:.1f}h restantes",
+    },
+    "attack_dispatched": {
+        "en": "{icon} <b>Attack launched</b>\n{origin} → {target} ({player})",
+        "pt": "{icon} <b>Ataque lançado</b>\n{origin} → {target} ({player})",
+    },
+    "attack_failed": {
+        "en": "❌ <b>Attack failed</b>\n{target} ({player}) — removed from the queue after {attempts} attempts",
+        "pt": "❌ <b>Ataque falhou</b>\n{target} ({player}) — removido da fila após {attempts} tentativas",
+    },
+    "blockade_wasted": {
+        "en": "⚓ <b>Blockade wasted</b>\n{target} ({player}) — the troops were held back {deferrals} "
+              "times with no trade ships and left the queue; the blockade brought no loot",
+        "pt": "⚓ <b>Bloqueio desperdiçado</b>\n{target} ({player}) — as tropas foram adiadas {deferrals} "
+              "vezes sem navios de comércio e saíram da fila; o bloqueio não rendeu saque",
+    },
+    "incoming_troops": {
+        "en": "{n} troops",
+        "pt": "{n} tropas",
+    },
+    "incoming_ships": {
+        "en": "{n} ships",
+        "pt": "{n} navios",
+    },
+    "incoming_hostile": {
+        "en": "hostile movement",
+        "pt": "movimento hostil",
+    },
+    "attack_incoming": {
+        "en": "🚨 <b>Attack incoming!</b>\n{origin} → {target}\narrives in ~{eta} min · {detail}",
+        "pt": "🚨 <b>Ataque a chegar!</b>\n{origin} → {target}\nchega em ~{eta} min · {detail}",
+    },
+    "farm_blocked": {
+        "en": "⚠️ <b>Farm blocked</b>\n{target} ({player}) has {ships} combat ships (they don't flee "
+              "a blockade) — target skipped, check it by hand",
+        "pt": "⚠️ <b>Farm bloqueado</b>\n{target} ({player}) tem {ships} navios de combate (não fogem "
+              "ao bloqueio) — alvo saltado, verifica manualmente",
+    },
+    "farm_drained": {
+        "en": "🏁 <b>Target drained</b>\n{target} ({player}) — loot fell to {loot}, below the minimum. "
+              "Removed from the farm; moving on to the next in line.",
+        "pt": "🏁 <b>Alvo drenado</b>\n{target} ({player}) — saque caiu para {loot} abaixo do mínimo. "
+              "Desactivado do farm; a passar ao próximo da fila.",
+    },
+    "farm_empty_returns": {
+        "en": "⛔ <b>Target paused — empty returns</b>\n{target} ({player}): {count} waves in a row came "
+              "back with no loot although the sweep showed the way clear. Removed from the farm; "
+              "check the combat report in the game before turning it back on.",
+        "pt": "⛔ <b>Alvo pausado — regressos vazios</b>\n{target} ({player}): {count} vagas seguidas "
+              "voltaram sem saque apesar de o varrimento dar caminho livre. Desactivado do farm; vê "
+              "o relatório de combate no jogo antes de o reactivar.",
+    },
+    "farm_port_blocked": {
+        "en": "⚓ <b>Port blockaded by someone else</b>\n{target} ({player}): the port is blockaded by "
+              "{blocker}. Troops alone would bounce — the farm skips the target while the blockade lasts.",
+        "pt": "⚓ <b>Porto bloqueado por terceiros</b>\n{target} ({player}): o porto está bloqueado por "
+              "{blocker}. Tropas sozinhas fariam ricochete — o farm salta o alvo enquanto o bloqueio durar.",
+    },
+    "farm_active": {
+        "en": "🟢 <b>Target no longer inactive</b>\n{target} ({player}) is no longer inactive — "
+              "removed from the farm (attacking blind is no longer safe).",
+        "pt": "🟢 <b>Alvo já não inactivo</b>\n{target} ({player}) deixou de estar inactivo — "
+              "desactivado do farm (já não é seguro atacar às cegas).",
+    },
+    "farm_waiting_reserve": {
+        "en": "⛵ <b>Farm waiting for ships</b>\n{free} free ships, but {reserve} are kept for wine — "
+              "{left} left (< {floor} for a raid). Attack held until the ships come back.",
+        "pt": "⛵ <b>Farm à espera de navios</b>\n{free} navios livres, mas {reserve} estão reservados "
+              "ao vinho — sobram {left} (< {floor} para uma raid). Ataque adiado até os navios regressarem.",
+    },
+    "loot_title": {
+        "en": "💰 <b>Loot on its way home</b>",
+        "pt": "💰 <b>Saque a caminho de casa</b>",
+    },
+    "loot_no_resources": {
+        "en": "no resources",
+        "pt": "sem recursos",
+    },
+    "loot_total": {
+        "en": "Total: <b>{total}</b>",
+        "pt": "Total: <b>{total}</b>",
+    },
+    "loot_arrives": {
+        "en": " · arrives at {time}",
+        "pt": " · chega às {time}",
+    },
+    "subsystem_down": {
+        "en": "🟠 <b>Subsystem failing</b>\n<code>{subsystem}</code> failed {count}× in a row — the bot "
+              "is alive but this module is doing nothing.\nLast error: {error}",
+        "pt": "🟠 <b>Subsistema em falha</b>\n<code>{subsystem}</code> falhou {count}× seguidas — o bot "
+              "está vivo mas este módulo não está a fazer nada.\nÚltimo erro: {error}",
+    },
+    "subsystem_recovered": {
+        "en": "🟢 <b>Subsystem recovered</b>\n<code>{subsystem}</code> is working again.",
+        "pt": "🟢 <b>Subsistema recuperado</b>\n<code>{subsystem}</code> voltou a funcionar.",
+    },
+    "bot_fatal": {
+        "en": "💥 <b>Bot stopped (fatal)</b> — the game session gave up (re-login/network retries used up). "
+              "The container should restart on its own (healthcheck + autoheal); check whether it persists.",
+        "pt": "💥 <b>Bot terminou (fatal)</b> — a sessão do jogo desistiu (re-login/rede esgotados). "
+              "O container deve reiniciar sozinho (healthcheck + autoheal); confirma se persiste.",
+    },
+    "bot_offline": {
+        "en": "🔴 <b>Bot offline</b> — no activity for {minutes} minutes",
+        "pt": "🔴 <b>Bot offline</b> — sem actividade há {minutes} minutos",
+    },
+    "spies_lost": {
+        "en": "🕵️ <b>Spies lost</b>\n{target} ({player}) — {error}",
+        "pt": "🕵️ <b>Espiões perdidos</b>\n{target} ({player}) — {error}",
+    },
+    "spy_failed": {
+        "en": "🕵️ <b>Spy mission failed</b>\n{target} ({player}) — {error}",
+        "pt": "🕵️ <b>Missão de espionagem falhou</b>\n{target} ({player}) — {error}",
+    },
+    "game_cheat_flag": {
+        "en": "🚨 <b>Game flagged a request as cheating</b>\n{target} — espionage ({leg})\n{text}",
+        "pt": "🚨 <b>Jogo marcou um pedido como batota</b>\n{target} — espionagem ({leg})\n{text}",
+    },
+    "spy_agents_lost": {
+        "en": "🕵️ <b>Spies lost</b>\n{target}{who} — {lost} of {sent} agent(s){extra}",
+        "pt": "🕵️ <b>Espiões perdidos</b>\n{target}{who} — {lost} de {sent} agente(s){extra}",
+    },
+    "swept_fleet": {
+        "en": "fleet detected — blockade/attack with ships only",
+        "pt": "frota detectada — só bloqueio/ataque com navios",
+    },
+    "swept_clear": {
+        "en": "port clear — ready to attack",
+        "pt": "porto limpo — pronto para atacar",
+    },
+    "target_swept": {
+        "en": "🛰️ <b>New target swept</b>\n{target} ({player}) — {verdict}",
+        "pt": "🛰️ <b>Alvo novo varrido</b>\n{target} ({player}) — {verdict}",
+    },
+    "wine_buy_line": {
+        "en": "• {amount} @{price} from {seller} → {city}",
+        "pt": "• {amount} @{price} de {seller} → {city}",
+    },
+    "wine_bought_dry": {
+        "en": "🍷 <b>Wine purchase (simulation)</b>",
+        "pt": "🍷 <b>Compra de vinho (simulação)</b>",
+    },
+    "wine_bought_title": {
+        "en": "🍷 <b>Wine bought</b>",
+        "pt": "🍷 <b>Vinho comprado</b>",
+    },
+    "wine_bought_body": {
+        "en": "{bought} wine for {spent} gold · average price {avg}",
+        "pt": "{bought} vinho por {spent} ouro · preço médio {avg}",
+    },
+    "wine_buy_blocked": {
+        "en": "🍷 <b>Wine buyer held</b>\n{reason}",
+        "pt": "🍷 <b>Comprador de vinho travado</b>\n{reason}",
+    },
+    "wine_balanced_line": {
+        "en": "• {src} → {dest}: {amount} ({ships} ships)",
+        "pt": "• {src} → {dest}: {amount} ({ships} navios)",
+    },
+    "wine_balanced": {
+        "en": "🍷 <b>Wine redistributed</b>\n{total} wine in {count} shipment(s)",
+        "pt": "🍷 <b>Vinho redistribuído</b>\n{total} vinho em {count} envio(s)",
+    },
+    "transport_sent": {
+        "en": "🚢 <b>Transport sent</b>\n{origin} → {dest}: {summary}",
+        "pt": "🚢 <b>Transporte enviado</b>\n{origin} → {dest}: {summary}",
+    },
+    "consolidation_done": {
+        "en": "📦 <b>Consolidation finished</b>\n→ {dest}: {summary}",
+        "pt": "📦 <b>Consolidação concluída</b>\n→ {dest}: {summary}",
+    },
+    "world_scan_done": {
+        "en": "🗺️ <b>World scan finished</b>\n{players} players updated",
+        "pt": "🗺️ <b>World scan concluído</b>\n{players} jogadores actualizados",
+    },
+    "spies_trained_dry": {
+        "en": "🎓 <b>Spy training (simulation)</b>",
+        "pt": "🎓 <b>Treino de espiões (simulação)</b>",
+    },
+    "spies_trained_title": {
+        "en": "🎓 <b>Spies in training</b>",
+        "pt": "🎓 <b>Espiões em treino</b>",
+    },
+    "spies_trained_body": {
+        "en": "{n} spies in {cities} town(s) · {gold} gold · {crystal} crystal",
+        "pt": "{n} espiões em {cities} cidade(s) · {gold} ouro · {crystal} cristal",
+    },
+    "digest_title": {
+        "en": "📊 <b>Summary of the last {hours}h</b>",
+        "pt": "📊 <b>Resumo das últimas {hours}h</b>",
+    },
+    "digest_raids": {
+        "en": "⚔️ Raids: {raids}",
+        "pt": "⚔️ Raids: {raids}",
+    },
+    "digest_raids_failed": {
+        "en": " ({failed} failed)",
+        "pt": " ({failed} falhados)",
+    },
+    "digest_loot": {
+        "en": "💰 Loot: <b>{total}</b>",
+        "pt": "💰 Saque: <b>{total}</b>",
+    },
+    "digest_swept": {
+        "en": "🛰️ New targets swept: {swept} · drained: {drained}",
+        "pt": "🛰️ Alvos novos varridos: {swept} · drenados: {drained}",
+    },
+    "digest_spies_trained": {
+        "en": "🎓 Spies trained: {n}",
+        "pt": "🎓 Espiões treinados: {n}",
+    },
+    "digest_spies_lost": {
+        "en": "🕵️ Spies lost: {lost} · failed missions: {failed}",
+        "pt": "🕵️ Espiões perdidos: {lost} · missões falhadas: {failed}",
+    },
+    "digest_wine": {
+        "en": "🍷 Wine bought: {wine} for {gold} gold",
+        "pt": "🍷 Vinho comprado: {wine} por {gold} ouro",
+    },
+    "digest_builds": {
+        "en": "🏗️ Constructions finished: {n}",
+        "pt": "🏗️ Construções concluídas: {n}",
+    },
+    "digest_transports": {
+        "en": "🚢 Transports sent: {n}",
+        "pt": "🚢 Transportes enviados: {n}",
+    },
+    "digest_incoming": {
+        "en": "🚨 Attacks received: {n}",
+        "pt": "🚨 Ataques recebidos: {n}",
+    },
+    "digest_subsystem_down": {
+        "en": "🟠 Subsystem failures: {n}",
+        "pt": "🟠 Falhas de subsistema: {n}",
+    },
+    "digest_empty": {
+        "en": "No activity recorded.",
+        "pt": "Sem actividade registada.",
+    },
+}
+
+
+def _t(key: str, **kwargs) -> str:
+    """Alert text in LOG_LANG (fallback English); same contract as empire_utils.lm()."""
+    msg = _NM[key].get(_LANG, _NM[key]["en"])
+    return msg.format(**kwargs) if kwargs else msg
+
+
 def _read_settings() -> dict:
     try:
         with open(_SETTINGS_PATH) as f:
@@ -263,34 +552,33 @@ def _digest_due(d: dict, settings: dict, now: float) -> bool:
 def format_digest(d: dict, now: float) -> str:
     c = d.get("counts", {})
     hours = max(1, round((now - int(d.get("since", now))) / 3600))
-    lines = [f"📊 <b>Resumo das últimas {hours}h</b>"]
+    lines = [_t("digest_title", hours=hours)]
     if c.get("raids") or c.get("lootTotal"):
-        line = f"⚔️ Raids: {c.get('raids', 0)}"
+        line = _t("digest_raids", raids=c.get("raids", 0))
         if c.get("raidsFailed"):
-            line += f" ({c['raidsFailed']} falhados)"
+            line += _t("digest_raids_failed", failed=c["raidsFailed"])
         lines.append(line)
         parts = [f"{i} {_pt_int(v)}" for i, v in zip(_LOOT_ICONS, d.get("loot", [])) if v]
-        lines.append(f"💰 Saque: <b>{_pt_int(c.get('lootTotal', 0))}</b>"
+        lines.append(_t("digest_loot", total=_pt_int(c.get("lootTotal", 0)))
                      + (f" ({' · '.join(parts)})" if parts else ""))
     if c.get("swept") or c.get("drained"):
-        lines.append(f"🛰️ Alvos novos varridos: {c.get('swept', 0)} · drenados: {c.get('drained', 0)}")
+        lines.append(_t("digest_swept", swept=c.get("swept", 0), drained=c.get("drained", 0)))
     if c.get("spiesTrained"):
-        lines.append(f"🎓 Espiões treinados: {c['spiesTrained']}")
+        lines.append(_t("digest_spies_trained", n=c["spiesTrained"]))
     if c.get("spiesLost") or c.get("spyFailed"):
-        lines.append(f"🕵️ Espiões perdidos: {c.get('spiesLost', 0)} · missões falhadas: "
-                     f"{c.get('spyFailed', 0)}")
+        lines.append(_t("digest_spies_lost", lost=c.get("spiesLost", 0), failed=c.get("spyFailed", 0)))
     if c.get("wineBought"):
-        lines.append(f"🍷 Vinho comprado: {_pt_int(c['wineBought'])} por {_pt_int(c.get('wineGold', 0))} ouro")
+        lines.append(_t("digest_wine", wine=_pt_int(c["wineBought"]), gold=_pt_int(c.get("wineGold", 0))))
     if c.get("builds"):
-        lines.append(f"🏗️ Construções concluídas: {c['builds']}")
+        lines.append(_t("digest_builds", n=c["builds"]))
     if c.get("transports"):
-        lines.append(f"🚢 Transportes enviados: {c['transports']}")
+        lines.append(_t("digest_transports", n=c["transports"]))
     if c.get("incoming"):
-        lines.append(f"🚨 Ataques recebidos: {c['incoming']}")
+        lines.append(_t("digest_incoming", n=c["incoming"]))
     if c.get("subsystemDown"):
-        lines.append(f"🟠 Falhas de subsistema: {c['subsystemDown']}")
+        lines.append(_t("digest_subsystem_down", n=c["subsystemDown"]))
     if len(lines) == 1:
-        lines.append("Sem actividade registada.")
+        lines.append(_t("digest_empty"))
     return "\n".join(lines)
 
 
@@ -320,25 +608,24 @@ def maybe_send_digest(now: float = None) -> bool:
 # ── Alerts ────────────────────────────────────────────────────────────────────
 
 def notify_started(cycle: int) -> None:
-    _send(f"🤖 <b>Ikabot iniciado</b> — ciclo #{cycle}", category="system")
+    _send(_t("started", cycle=cycle), category="system")
 
 
 def notify_construction_done(city: str, building: str, level: int) -> None:
     _record(builds=1)
-    _send(f"🏗️ <b>Construção concluída</b>\n{_esc(city)} — {_esc(building)} nível {level}",
+    _send(_t("construction_done", city=_esc(city), building=_esc(building), level=level),
           level="success", category="build")
 
 
 def notify_transport_error(city: str, resource: str, origin: str) -> None:
-    _send(f"⚠️ <b>Erro de transporte</b>\n{_esc(city)} ← {_esc(resource)} de {_esc(origin)}",
+    _send(_t("transport_error", city=_esc(city), resource=_esc(resource), origin=_esc(origin)),
           level="warning", category="transport")
 
 
 def notify_queue_item_dropped(kind: str, what: str, why: str) -> None:
     """A queued item the bot gave up on and removed (it used to leave only a log line).
     kind: 'transport' | 'build' | 'combat'."""
-    title = {"transport": "Transporte removido da fila", "build": "Construção removida da fila",
-             "combat": "Ataque removido da fila"}.get(kind, "Item removido da fila")
+    title = _t("dropped_" + kind if kind in ("transport", "build", "combat") else "dropped_other")
     _send(f"🗑️ <b>{title}</b>\n{_esc(what)}\n{_esc(why)}", level="error",
           category=kind if kind in ("transport", "build", "combat") else "system")
 
@@ -348,7 +635,7 @@ def notify_wine_critical(city: str, hours_left: float) -> None:
     if city in _wine_critical_notified:
         return
     _wine_critical_notified.add(city)
-    _send(f"🍷 <b>Vinho crítico</b>\n{_esc(city)} — {hours_left:.1f}h restantes",
+    _send(_t("wine_critical", city=_esc(city), hours=hours_left),
           level="warning", category="wine")
 
 
@@ -362,22 +649,22 @@ def notify_attack_dispatched(origin: str, target_city: str, player: str, mission
     if mission == "army":
         _record(raids=1)
     icon = "⚓" if mission == "fleet" else "⚔️"
-    _send(f"{icon} <b>Ataque lançado</b>\n{_esc(origin)} → {_esc(target_city)} ({_esc(player)})",
+    _send(_t("attack_dispatched", icon=icon, origin=_esc(origin), target=_esc(target_city),
+             player=_esc(player)),
           category="combat")
 
 
 def notify_attack_failed(target_city: str, player: str, attempts: int) -> None:
     _record(raidsFailed=1)
-    _send(f"❌ <b>Ataque falhou</b>\n{_esc(target_city)} ({_esc(player)}) — "
-          f"removido da fila após {attempts} tentativas", level="error", category="combat")
+    _send(_t("attack_failed", target=_esc(target_city), player=_esc(player), attempts=attempts),
+          level="error", category="combat")
 
 
 def notify_blockade_wasted(target_city: str, player: str, deferrals: int) -> None:
     """The blockade left but its troops never did (no free trade ships): no loot (#32)."""
     _record(raidsFailed=1)
-    _send(f"⚓ <b>Bloqueio desperdiçado</b>\n{_esc(target_city)} ({_esc(player)}) — as tropas "
-          f"foram adiadas {deferrals} vezes sem navios de comércio e saíram da fila; "
-          f"o bloqueio não rendeu saque", level="warning", category="combat")
+    _send(_t("blockade_wasted", target=_esc(target_city), player=_esc(player), deferrals=deferrals),
+          level="warning", category="combat")
 
 
 def notify_attack_incoming(origin: str, target_city: str, eta_mins: int,
@@ -385,55 +672,50 @@ def notify_attack_incoming(origin: str, target_city: str, eta_mins: int,
     _record(incoming=1)
     parts = []
     if troops:
-        parts.append(f"{troops} tropas")
+        parts.append(_t("incoming_troops", n=troops))
     if fleets:
-        parts.append(f"{fleets} navios")
-    detail = " · ".join(parts) if parts else "movimento hostil"
-    _send(f"🚨 <b>Ataque a chegar!</b>\n{_esc(origin)} → {_esc(target_city)}\n"
-          f"chega em ~{eta_mins} min · {detail}", level="critical", category="combat")
+        parts.append(_t("incoming_ships", n=fleets))
+    detail = " · ".join(parts) if parts else _t("incoming_hostile")
+    _send(_t("attack_incoming", origin=_esc(origin), target=_esc(target_city), eta=eta_mins,
+             detail=detail),
+          level="critical", category="combat")
 
 
 def notify_farm_blocked(target_city: str, player: str, combat_ships: int) -> None:
-    _send(f"⚠️ <b>Farm bloqueado</b>\n{_esc(target_city)} ({_esc(player)}) tem {combat_ships} "
-          f"navios de combate (não fogem ao bloqueio) — alvo saltado, verifica manualmente",
+    _send(_t("farm_blocked", target=_esc(target_city), player=_esc(player), ships=combat_ships),
           level="warning", category="farm")
 
 
 def notify_farm_drained(target_city: str, player: str, loot: int) -> None:
     _record(drained=1)
-    _send(f"🏁 <b>Alvo drenado</b>\n{_esc(target_city)} ({_esc(player)}) — saque caiu para "
-          f"{_pt_int(loot)} abaixo do mínimo. Desactivado do farm; a passar ao próximo da fila.",
+    _send(_t("farm_drained", target=_esc(target_city), player=_esc(player), loot=_pt_int(loot)),
           category="farm")
 
 
 def notify_farm_empty_returns(target_city: str, player: str, count: int) -> None:
-    _send(f"⛔ <b>Alvo pausado — regressos vazios</b>\n{_esc(target_city)} ({_esc(player)}): "
-          f"{count} vagas seguidas voltaram sem saque apesar de o varrimento dar caminho livre. "
-          f"Desactivado do farm; vê o relatório de combate no jogo antes de o reactivar.",
+    _send(_t("farm_empty_returns", target=_esc(target_city), player=_esc(player), count=count),
           level="warning", category="farm")
 
 
 def notify_farm_port_blocked(target_id: str, target_city: str, player: str, blocker: str) -> None:
     """Once per blockade episode (farm_manager clears the key when the port is free again)."""
     notify_once(f"farm-port-blocked:{target_id}",
-                f"⚓ <b>Porto bloqueado por terceiros</b>\n{_esc(target_city)} ({_esc(player)}): "
-                f"o porto está bloqueado por {_esc(blocker)}. Tropas sozinhas fariam ricochete — "
-                f"o farm salta o alvo enquanto o bloqueio durar.",
+                _t("farm_port_blocked", target=_esc(target_city), player=_esc(player),
+                   blocker=_esc(blocker)),
                 level="warning", category="farm")
 
 
 def notify_farm_active(target_city: str, player: str) -> None:
-    _send(f"🟢 <b>Alvo já não inactivo</b>\n{_esc(target_city)} ({_esc(player)}) deixou de estar "
-          f"inactivo — desactivado do farm (já não é seguro atacar às cegas).",
+    _send(_t("farm_active", target=_esc(target_city), player=_esc(player)),
           level="warning", category="farm")
 
 
 def notify_farm_waiting_reserve(free_raw: int, reserve: int, floor: int) -> None:
     """The wine ship reserve is the only thing holding the farm back: once per episode."""
     notify_once("farm-reserve",
-                f"⛵ <b>Farm à espera de navios</b>\n{free_raw} navios livres, mas {reserve} estão "
-                f"reservados ao vinho — sobram {max(0, free_raw - reserve)} (< {floor} para uma "
-                f"raid). Ataque adiado até os navios regressarem.", level="info", category="farm")
+                _t("farm_waiting_reserve", free=free_raw, reserve=reserve,
+                   left=max(0, free_raw - reserve), floor=floor),
+                level="info", category="farm")
 
 
 def clear_farm_waiting_reserve() -> None:
@@ -455,12 +737,12 @@ def format_returned_loot(from_city: str, from_player: str, to_city: str, resourc
     if coords and coords[0] is not None and coords[1] is not None:
         where += f" [{coords[0]}:{coords[1]}]"
     parts = [f"{icon} {_pt_int(v)}" for icon, v in zip(_LOOT_ICONS, res) if v > 0]
-    lines = ["💰 <b>Saque a caminho de casa</b>",
+    lines = [_t("loot_title"),
              f"{where} → {_esc(to_city or '?')}",
-             " · ".join(parts) if parts else "sem recursos",
-             f"Total: <b>{_pt_int(sum(res))}</b>"]
+             " · ".join(parts) if parts else _t("loot_no_resources"),
+             _t("loot_total", total=_pt_int(sum(res)))]
     if arrival_ts:
-        lines[-1] += f" · chega às {time.strftime('%H:%M', time.localtime(int(arrival_ts)))}"
+        lines[-1] += _t("loot_arrives", time=time.strftime('%H:%M', time.localtime(int(arrival_ts))))
     return "\n".join(lines)
 
 
@@ -473,20 +755,17 @@ def notify_returned_loot(from_city: str, from_player: str, to_city: str, resourc
 
 def notify_subsystem_down(subsystem: str, consecutive: int, error: str) -> None:
     _record(subsystemDown=1)
-    _send(f"🟠 <b>Subsistema em falha</b>\n<code>{_esc(subsystem)}</code> falhou {consecutive}× "
-          f"seguidas — o bot está vivo mas este módulo não está a fazer nada.\n"
-          f"Último erro: {_esc(error)}", level="error", category="system")
+    _send(_t("subsystem_down", subsystem=_esc(subsystem), count=consecutive, error=_esc(error)),
+          level="error", category="system")
 
 
 def notify_subsystem_recovered(subsystem: str) -> None:
-    _send(f"🟢 <b>Subsistema recuperado</b>\n<code>{_esc(subsystem)}</code> voltou a funcionar.",
+    _send(_t("subsystem_recovered", subsystem=_esc(subsystem)),
           level="success", category="system")
 
 
 def notify_bot_fatal() -> None:
-    _send("💥 <b>Bot terminou (fatal)</b> — a sessão do jogo desistiu (re-login/rede esgotados). "
-          "O container deve reiniciar sozinho (healthcheck + autoheal); confirma se persiste.",
-          level="critical", category="system")
+    _send(_t("bot_fatal"), level="critical", category="system")
 
 
 def notify_bot_offline(minutes: int) -> None:
@@ -494,8 +773,7 @@ def notify_bot_offline(minutes: int) -> None:
     if _offline_notified:
         return
     _offline_notified = True
-    _send(f"🔴 <b>Bot offline</b> — sem actividade há {minutes} minutos",
-          level="critical", category="system")
+    _send(_t("bot_offline", minutes=minutes), level="critical", category="system")
 
 
 def clear_bot_offline() -> None:
@@ -506,19 +784,19 @@ def clear_bot_offline() -> None:
 def notify_spy_failed(target_city: str, player: str, error: str, spies_lost: bool) -> None:
     if spies_lost:
         _record(spiesLost=1)
-        _send(f"🕵️ <b>Espiões perdidos</b>\n{_esc(target_city)} ({_esc(player)}) — {_esc(error)}",
+        _send(_t("spies_lost", target=_esc(target_city), player=_esc(player), error=_esc(error)),
               level="warning", category="spy")
     else:
         _record(spyFailed=1)
-        _send(f"🕵️ <b>Missão de espionagem falhou</b>\n{_esc(target_city)} ({_esc(player)}) — "
-              f"{_esc(error)}", level="activity", category="spy")
+        _send(_t("spy_failed", target=_esc(target_city), player=_esc(player), error=_esc(error)),
+              level="activity", category="spy")
 
 
 def notify_game_cheat_flag(target_city: str, leg: str, text: str) -> None:
     """The game answered an executeMission with its anti-cheat message (logs IP + player id).
     The bot never repeats that call, but it must be looked at."""
-    _send(f"🚨 <b>Jogo marcou um pedido como batota</b>\n{_esc(target_city)} — espionagem "
-          f"({_esc(leg)})\n{_esc(text)[:200]}", level="error", category="spy")
+    _send(_t("game_cheat_flag", target=_esc(target_city), leg=_esc(leg), text=_esc(text)[:200]),
+          level="error", category="spy")
 
 
 def notify_spy_agents_lost(target_city: str, player: str, lost: int, sent: int, subject: str = "") -> None:
@@ -526,32 +804,32 @@ def notify_spy_agents_lost(target_city: str, player: str, lost: int, sent: int, 
     _record(spiesLost=1)
     who = f" ({_esc(player)})" if player else ""
     extra = f"\n{_esc(subject)}" if subject else ""
-    _send(f"🕵️ <b>Espiões perdidos</b>\n{_esc(target_city)}{who} — {lost} de {sent} agente(s){extra}",
+    _send(_t("spy_agents_lost", target=_esc(target_city), who=who, lost=lost, sent=sent, extra=extra),
           level="warning", category="spy")
 
 
 def notify_target_swept(target_city: str, player: str, fleet_target: bool) -> None:
     _record(swept=1)
-    verdict = ("frota detectada — só bloqueio/ataque com navios" if fleet_target
-               else "porto limpo — pronto para atacar")
-    _send(f"🛰️ <b>Alvo novo varrido</b>\n{_esc(target_city)} ({_esc(player)}) — {verdict}",
+    verdict = _t("swept_fleet" if fleet_target else "swept_clear")
+    _send(_t("target_swept", target=_esc(target_city), player=_esc(player), verdict=verdict),
           level="info", category="farm")
 
 
 def notify_wine_bought(bought: int, spent: int, avg_price, buys, dry_run: bool) -> None:
     if not dry_run:
         _record(wineBought=bought, wineGold=spent)
-    lines = [f"• {_pt_int(b['amount'])} @{b['price']} de {_esc(b['seller'])} → {_esc(b['toCity'])}"
+    lines = [_t("wine_buy_line", amount=_pt_int(b['amount']), price=b['price'],
+                seller=_esc(b['seller']), city=_esc(b['toCity']))
              for b in (buys or [])[:8]]
-    title = "🍷 <b>Compra de vinho (simulação)</b>" if dry_run else "🍷 <b>Vinho comprado</b>"
-    body = f"{_pt_int(bought)} vinho por {_pt_int(spent)} ouro · preço médio {avg_price}"
+    title = _t("wine_bought_dry") if dry_run else _t("wine_bought_title")
+    body = _t("wine_bought_body", bought=_pt_int(bought), spent=_pt_int(spent), avg=avg_price)
     _send("\n".join([title, body] + lines), level="activity" if dry_run else "success",
           category="wine")
 
 
 def notify_wine_buy_blocked(reason: str, detail: str = "") -> None:
     """Brake state (gold floor, no ships): once on entry, again only after it clears."""
-    text = f"🍷 <b>Comprador de vinho travado</b>\n{_esc(reason)}"
+    text = _t("wine_buy_blocked", reason=_esc(reason))
     if detail:
         text += f" — {_esc(detail)}"
     notify_once(f"wine-buy:{reason}", text, level="warning", category="wine")
@@ -567,24 +845,25 @@ def notify_wine_balanced(shipments) -> None:
     if not shipments:
         return
     total = sum(int(a) for _, _, a, _ in shipments)
-    lines = [f"• {_esc(s)} → {_esc(d)}: {_pt_int(a)} ({n} navios)" for s, d, a, n in shipments[:10]]
-    _send("\n".join([f"🍷 <b>Vinho redistribuído</b>\n{_pt_int(total)} vinho em "
-                     f"{len(shipments)} envio(s)"] + lines), level="activity", category="wine")
+    lines = [_t("wine_balanced_line", src=_esc(s), dest=_esc(d), amount=_pt_int(a), ships=n)
+             for s, d, a, n in shipments[:10]]
+    _send("\n".join([_t("wine_balanced", total=_pt_int(total), count=len(shipments))] + lines),
+          level="activity", category="wine")
 
 
 def notify_transport_sent(origin: str, dest: str, summary: str) -> None:
     _record(transports=1)
-    _send(f"🚢 <b>Transporte enviado</b>\n{_esc(origin)} → {_esc(dest)}: {_esc(summary)}",
+    _send(_t("transport_sent", origin=_esc(origin), dest=_esc(dest), summary=_esc(summary)),
           level="activity", category="transport")
 
 
 def notify_consolidation_done(dest: str, summary: str) -> None:
-    _send(f"📦 <b>Consolidação concluída</b>\n→ {_esc(dest)}: {_esc(summary)}",
+    _send(_t("consolidation_done", dest=_esc(dest), summary=_esc(summary)),
           level="activity", category="transport")
 
 
 def notify_world_scan_done(players: int) -> None:
-    _send(f"🗺️ <b>World scan concluído</b>\n{_pt_int(players)} jogadores actualizados",
+    _send(_t("world_scan_done", players=_pt_int(players)),
           level="activity", category="system")
 
 
@@ -595,10 +874,9 @@ def notify_spies_trained(orders, failed, dry_run: bool) -> None:
         _record(spiesTrained=n)
     gold = sum(int(o["gold"]) for o in orders)
     crystal = sum(int(o["crystal"]) for o in orders)
-    title = ("🎓 <b>Treino de espiões (simulação)</b>" if dry_run
-             else "🎓 <b>Espiões em treino</b>")
-    lines = [title, f"{n} espiões em {len(orders)} cidade(s) · {_pt_int(gold)} ouro · "
-                    f"{_pt_int(crystal)} cristal"]
+    title = _t("spies_trained_dry") if dry_run else _t("spies_trained_title")
+    lines = [title, _t("spies_trained_body", n=n, cities=len(orders), gold=_pt_int(gold),
+                       crystal=_pt_int(crystal))]
     lines += [f"• {_esc(o['name'])}: {o['amount']}" for o in orders[:13]]
     lines += [f"✗ {_esc(o['name'])}: {_esc(o.get('reason', ''))}" for o in (failed or [])[:5]]
     level = "warning" if failed else ("activity" if dry_run else "success")

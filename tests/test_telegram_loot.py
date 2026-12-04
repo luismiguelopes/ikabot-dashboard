@@ -9,6 +9,9 @@ _spec = importlib.util.spec_from_file_location(
     os.path.join(os.path.dirname(__file__), "..", "bot", "telegram_notifier.py"))
 tn = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(tn)
+# These tests pin the Portuguese alert texts (LOG_LANG=pt in production); English is
+# covered in test_notifier_lang.py.
+tn._LANG = "pt"
 
 
 def test_loot_message_names_city_player_and_island():
