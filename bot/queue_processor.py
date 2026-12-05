@@ -15,7 +15,7 @@ if _here not in sys.path:
     sys.path.insert(0, _here)
 
 from empire_utils import (
-    LOGS_DIR, QUEUE_SETTINGS_PATH, UPDATE_INTERVAL,
+    LOGS_DIR, QUEUE_SETTINGS_PATH, UPDATE_INTERVAL, SCAN_NIGHT_INTERVAL,
     ACTIVE_HOURS_START, ACTIVE_HOURS_END,
     FORCE_EMPIRE_FLAG, FORCE_QUEUE_FLAG, FORCE_MOVEMENTS_FLAG,
     FORCE_IMPORT_REPORTS_FLAG, FORCE_MILITARY_FLAG, FORCE_COSTS_FLAG, FORCE_WINE_BUY_FLAG, lm, lm_int, logger,
@@ -141,7 +141,11 @@ def building_pass_due(reason=None, data=None, now=None):
       • a tracked construction finished since the last pass (the next item can start);
       • a transport for a queued city has arrived (the wake was for that);
       • a city is waiting with nothing building and the retry interval has passed.
-    A wake for a farm/spy ETA with none of the above no longer touches the cities."""
+    A wake for a farm/spy ETA with none of the above no longer touches the cities.
+    Never outside the active hours: the pass can't start or move anything then, it only opened
+    every city's view. The first pass after the window opens catches up on what finished."""
+    if not _in_active_hours():
+        return False
     if data is None:
         data = _load_queue()
     if not has_building_queue(data):
@@ -328,11 +332,26 @@ def _get_next_spy_eta():
         return None
 
 
-def smart_sleep(last_full_cycle_time, next_full_jitter, session=None):
+def full_cycle_interval(in_active_hours, day_jitter, night_jitter):
+    """Seconds between full empire cycles: UPDATE_INTERVAL inside the active hours,
+    SCAN_NIGHT_INTERVAL outside them. The caller draws each jitter once per cycle — drawn
+    again on every wake, the night cycle fired on the first lucky draw."""
+    if in_active_hours:
+        return UPDATE_INTERVAL + day_jitter
+    return SCAN_NIGHT_INTERVAL + night_jitter
+
+
+def smart_sleep(last_full_cycle_time, next_full_jitter, session=None, cycle_interval=None):
     """Sleep until the next full empire cycle, next construction ETA, or next transport arrival,
     whichever is soonest. Returns why it ended: "full", "construction", "transport", "spy",
-    "farm", "retry", "hours" or "force_empire" / "force_queue" / "force_movements"."""
-    next_full_at = last_full_cycle_time + UPDATE_INTERVAL + next_full_jitter
+    "farm", "retry", "hours" or "force_empire" / "force_queue" / "force_movements".
+
+    cycle_interval is the main loop's own interval (full_cycle_interval, jitter included).
+    Without it the next cycle is UPDATE_INTERVAL + next_full_jitter away — the day interval,
+    which at night is long past: the loop then woke every 60 s until the night cycle."""
+    if cycle_interval is None:
+        cycle_interval = UPDATE_INTERVAL + next_full_jitter
+    next_full_at = last_full_cycle_time + cycle_interval
     q = _load_queue()  # single load — reused by all helpers below
     construction_eta = _get_next_construction_eta(q)
     transport_eta = _get_next_transport_eta(q)

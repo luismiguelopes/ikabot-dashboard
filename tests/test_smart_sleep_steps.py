@@ -14,6 +14,8 @@ sys.modules.setdefault("telegram_notifier", types.ModuleType("telegram_notifier"
 import empire_utils as eu
 import queue_processor as qp
 
+_REAL_IN_ACTIVE_HOURS = qp._in_active_hours
+
 
 def _health(monkeypatch, tmp_path):
     path = tmp_path / "health.json"
@@ -132,6 +134,8 @@ def _queue(in_progress=None, queues=None, enabled=True):
 @pytest.fixture(autouse=True)
 def _fresh(monkeypatch):
     monkeypatch.setattr(qp, "_build_pass", {"at": 0, "sig": None})
+    # building_pass_due only runs inside the active hours: don't depend on the real clock.
+    monkeypatch.setattr(qp, "_in_active_hours", lambda: True)
 
 
 def _passed(data, at):
@@ -260,6 +264,7 @@ def test_smart_sleep_retries_waiting_cities_and_force_flag(monkeypatch, tmp_path
 def test_actions_follow_the_same_window_as_the_dashboard_setting(monkeypatch):
     """Spies, raids, the farm, transports and scans were gated by SCAN_ACTIVE_HOURS alone —
     unset, so they ran at any hour while the dashboard's active hours said 7–23."""
+    monkeypatch.setattr(qp, "_in_active_hours", _REAL_IN_ACTIVE_HOURS)
     hour = {"h": 3}
 
     class _T:
@@ -282,3 +287,62 @@ def test_env_scan_hours_is_only_a_fallback_name():
     assert eu._parse_active_hours("8-22") == (8, 22)
     assert (eu.SCAN_ACTIVE_HOURS_START, eu.SCAN_ACTIVE_HOURS_END) == \
         (eu.ACTIVE_HOURS_START, eu.ACTIVE_HOURS_END)
+
+
+# ── Night wake-ups: one cycle interval for the main loop and smart_sleep ─────────
+# smart_sleep aimed at the next full cycle with the DAY interval while the main loop waited
+# for the NIGHT one: after midnight it woke every 60 s ("sleeping 1 min until the next empire
+# cycle") and each wake could run the building pass, which opens every city's view.
+
+def test_full_cycle_interval_by_day_and_by_night():
+    assert qp.full_cycle_interval(True, 120, -500) == qp.UPDATE_INTERVAL + 120
+    assert qp.full_cycle_interval(False, 120, -500) == qp.SCAN_NIGHT_INTERVAL - 500
+
+
+def test_night_sleep_waits_for_the_night_cycle_not_one_minute(monkeypatch, tmp_path):
+    """Last full cycle 70 min ago, outside the active hours, window opens in 5 h: the old
+    code slept 60 s (day interval already past); now it sleeps until the window opens."""
+    q = {"queues": {}, "inProgress": {}, "enabled": True}
+    slept, clock = _quiet_sleep(monkeypatch, tmp_path, q)
+    monkeypatch.setattr(qp, "_in_active_hours", lambda: False)
+    monkeypatch.setattr(qp, "_secs_until_active", lambda: 5 * 3600)
+    start = clock["t"]
+    last_full = start - 70 * 60
+    monkeypatch.setattr(qp, "SCAN_NIGHT_INTERVAL", 8 * 3600)          # production's value
+    interval = qp.full_cycle_interval(False, 0, 0)
+    reason = qp.smart_sleep(last_full, 0, session=None, cycle_interval=interval)
+    waited = clock["t"] - start
+    assert reason == "hours"
+    assert 5 * 3600 + 60 <= waited <= 5 * 3600 + 5 * 60 + 60
+
+
+def test_night_sleep_ends_at_the_night_cycle_when_it_comes_first(monkeypatch, tmp_path):
+    q = {"queues": {}, "inProgress": {}, "enabled": True}
+    slept, clock = _quiet_sleep(monkeypatch, tmp_path, q)
+    monkeypatch.setattr(qp, "_in_active_hours", lambda: False)
+    monkeypatch.setattr(qp, "_secs_until_active", lambda: 20 * 3600)
+    start = clock["t"]
+    interval = 3 * 3600
+    assert qp.smart_sleep(start - 3600, 0, session=None, cycle_interval=interval) == "full"
+    assert abs((clock["t"] - start) - 2 * 3600) <= 60
+
+
+def test_day_sleep_without_interval_keeps_the_hourly_cycle(monkeypatch, tmp_path):
+    q = {"queues": {}, "inProgress": {}, "enabled": True}
+    slept, clock = _quiet_sleep(monkeypatch, tmp_path, q)
+    start = clock["t"]
+    assert qp.smart_sleep(start, 0, session=None) == "full"
+    assert abs((clock["t"] - start) - qp.UPDATE_INTERVAL) <= 60
+
+
+@pytest.mark.parametrize("reason", ["force_queue", "transport", "construction", "retry", "full", None])
+def test_no_building_pass_outside_the_active_hours(monkeypatch, reason):
+    """Outside the active hours the pass can't start or move anything — it only opened the
+    city views (19–28 GETs an hour at night). The first pass after the window opens catches up."""
+    q = _queue(in_progress={"Polis": {"building": "Academy", "eta": 500}},
+               queues={"Polis": [{"id": 1, "building": "Academy", "targetLevel": 20}],
+                       "Dryport": [{"id": 2, "building": "Port", "targetLevel": 9}]})
+    monkeypatch.setattr(qp, "_in_active_hours", lambda: False)
+    assert qp.building_pass_due(reason, q, now=10_000) is False
+    monkeypatch.setattr(qp, "_in_active_hours", lambda: True)
+    assert qp.building_pass_due(reason, q, now=10_000) is True

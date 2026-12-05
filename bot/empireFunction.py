@@ -13,7 +13,6 @@ if _here not in sys.path:
 
 from empire_utils import (
     LOGS_DIR, LAST_ALIVE_JSON_PATH, UPDATE_INTERVAL,
-    SCAN_NIGHT_INTERVAL,
     FORCE_EMPIRE_FLAG, FORCE_MOVEMENTS_FLAG, WINE_CRITICAL_NOTIFY_SECS, lm, logger,
     health_guard, throttle_session, record_success, record_failure,
     validate_configs, migrate_legacy_configs, record_startup_downtime,
@@ -23,7 +22,7 @@ from empire_collector import collect_city_data, finalize_empire_cycle, refresh_m
 from costs_collector import should_update_building_costs, collect_building_costs
 from scan_collector import should_start_scan, collect_shallow_scan
 from queue_processor import (
-    has_building_queue, run_building_pass, building_pass_due, smart_sleep,
+    has_building_queue, run_building_pass, building_pass_due, smart_sleep, full_cycle_interval,
     _in_active_hours, _get_active_hours,
 )
 
@@ -77,6 +76,7 @@ def empireFunction(session, event, stdin_fd, predetermined_input):
     cities = None
     last_full_cycle_time = 0
     next_full_jitter = 0
+    next_night_jitter = random.randint(-600, 600)
     cycle_count = 0
     wake_reason = None
 
@@ -121,10 +121,7 @@ def empireFunction(session, event, stdin_fd, predetermined_input):
             # One active window for everything (dashboard setting, else env) — P13.32.
             in_scan_hours = _in_active_hours()
 
-            if in_scan_hours:
-                effective_interval = UPDATE_INTERVAL + next_full_jitter
-            else:
-                effective_interval = SCAN_NIGHT_INTERVAL + random.randint(-600, 600)
+            effective_interval = full_cycle_interval(in_scan_hours, next_full_jitter, next_night_jitter)
 
             do_full = ids is None or (now >= last_full_cycle_time + effective_interval)
 
@@ -150,7 +147,9 @@ def empireFunction(session, event, stdin_fd, predetermined_input):
                     with health_guard("attack"):
                         from attack_manager import process_attack_queue
                         process_attack_queue(session, in_active_hours=True)
-                wake_reason = smart_sleep(last_full_cycle_time, next_full_jitter, session)
+                wake_reason = smart_sleep(
+                    last_full_cycle_time, next_full_jitter, session,
+                    cycle_interval=full_cycle_interval(_in_active_hours(), next_full_jitter, next_night_jitter))
                 continue
 
             # ── Full empire data cycle ───────────────────────────────────────
@@ -185,10 +184,12 @@ def empireFunction(session, event, stdin_fd, predetermined_input):
             logger.info(lm("cycle_done", n=len(ids), mins=round((time.time() - _cycle_t0) / 60)))
             last_full_cycle_time = time.time()
             next_full_jitter = random.randint(-300, 300)
+            next_night_jitter = random.randint(-600, 600)
 
             # ── Building queue (before scans — never blocked by long scans) ──
+            # Not outside the active hours: the pass could only open every city's view.
             with health_guard("building"):
-                if has_building_queue():
+                if in_scan_hours and has_building_queue():
                     if run_building_pass(session, ids, cities):
                         logger.info(lm("queue_movements_refresh"))
                         refresh_movements(session, ids[0])
@@ -236,7 +237,9 @@ def empireFunction(session, event, stdin_fd, predetermined_input):
                         from scan_collector import process_watchlist
                         process_watchlist(session, in_active_hours=True)
 
-            wake_reason = smart_sleep(last_full_cycle_time, next_full_jitter, session)
+            wake_reason = smart_sleep(
+                last_full_cycle_time, next_full_jitter, session,
+                cycle_interval=full_cycle_interval(_in_active_hours(), next_full_jitter, next_night_jitter))
 
         except (SystemExit, KeyboardInterrupt) as exc:
             # Fatal: the game session gave up (re-login/network exhausted → sys.exit) or a
