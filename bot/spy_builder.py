@@ -102,16 +102,18 @@ def plan_spy_builds(counts, own_cities, resources, reserved, gold, settings,
     for need, cid, city in wants:
         name = city.get("name", cid)
         if left <= 0:
-            notes[name] = "limite por passagem"
+            notes[name] = lm("spy_build_note_per_pass")
             continue
         crystal = int((resources.get(name) or {}).get("Crystal", 0) or 0)
         spare_crystal = crystal - int(reserved.get(name, 0)) - int(settings["crystalFloor"])
-        limits = {"limite por passagem": left,
-                  "cristal no piso": max(0, spare_crystal) // crystal_per_spy,
-                  "ouro no piso": gold_budget // gold_per_spy}
+        # Neutral keys (same order as before, so a tie picks the same brake); the text is
+        # only built for the note.
+        limits = {"per_pass": left,
+                  "crystal": max(0, spare_crystal) // crystal_per_spy,
+                  "gold": gold_budget // gold_per_spy}
         n = min(need, *limits.values())
         if n < need:
-            notes[name] = f"{n}/{need} — {min(limits, key=limits.get)}"
+            notes[name] = f"{n}/{need} — {lm('spy_build_note_' + min(limits, key=limits.get))}"
         if n <= 0:
             continue
         orders.append({"cityId": cid, "name": name, "position": city["safehousePosition"],
