@@ -800,6 +800,35 @@ _LM = {
         "en": "[wine-buy] bought {amount} wine @{price} from {seller} ({seller_city}) → {city} ({cost} gold)",
         "pt": "[wine-buy] comprei {amount} vinho @{price} a {seller} ({seller_city}) → {city} ({cost} ouro)",
     },
+    # Status notes shown on the wine buyer card (wine_buy_status.json "note").
+    "wine_buy_note_no_deficit": {
+        "en": "no deficit — nothing to buy",
+        "pt": "sem défice — nada a comprar",
+    },
+    "wine_buy_note_no_market": {
+        "en": "no trading post",
+        "pt": "sem entreposto comercial",
+    },
+    "wine_buy_note_dry": {
+        "en": "plan (dry-run)",
+        "pt": "plano (dry-run)",
+    },
+    "wine_buy_note_done": {
+        "en": "purchase done",
+        "pt": "compra executada",
+    },
+    "wine_buy_note_no_offers": {
+        "en": "no offers within the price cap",
+        "pt": "sem ofertas dentro do tecto de preço",
+    },
+    "wine_buy_note_nothing": {
+        "en": "nothing bought",
+        "pt": "nada comprado",
+    },
+    "wine_buy_note_unconfirmed": {
+        "en": "{note} ({n} purchase(s) not confirmed by the game)",
+        "pt": "{note} ({n} compra(s) não confirmada(s) pelo jogo)",
+    },
     "wine_buy_summary": {
         "en": "[wine-buy] {label}: {amount} wine for {gold} gold (deficit {deficit}, average price {avg})",
         "pt": "[wine-buy] {label}: {amount} vinho por {gold} ouro (défice {deficit}, preço médio {avg})",
