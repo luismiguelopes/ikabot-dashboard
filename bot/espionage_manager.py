@@ -999,8 +999,8 @@ _LEG_KEYS = {"armazém": "espionage_leg_warehouse", "guarnição": "espionage_le
 
 
 def _leg_label(leg):
-    """The mission leg's name in the log language. The leg values themselves stay as they are:
-    the cheat-flag alert uses them too."""
+    """The mission leg's name in the log language, for the log and the cheat-flag alert. The
+    leg values themselves (Portuguese ids) stay as they are."""
     key = _LEG_KEYS.get(leg)
     return lm(key) if key else leg
 
@@ -1042,7 +1042,8 @@ def _mission_loadout(m, spy_count, mission_type, leg):
 def _alert_cheat_flag(m, leg):
     try:
         from telegram_notifier import notify_game_cheat_flag
-        notify_game_cheat_flag(m.get("targetCityName", "?"), leg, _last_execute_feedback)
+        # The notifier has no lm(): translate the leg id here (#64).
+        notify_game_cheat_flag(m.get("targetCityName", "?"), _leg_label(leg), _last_execute_feedback)
     except Exception:
         pass
 
