@@ -917,7 +917,7 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
     dry = True if force_preview else bool(settings.get("dryRun", True))
     if deficit <= 0:
         _write_wine_buy_status({"dryRun": dry, "deficit": 0, "bought": 0, "spent": 0,
-                                "note": "sem défice — nada a comprar", "buys": []})
+                                "note": lm("wine_buy_note_no_deficit"), "buys": []})
         return
 
     from ikabot.helpers.market import getCommercialCities, getGold
@@ -930,7 +930,7 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
     if not commercial:
         logger.info(lm("wine_buy_no_market"))
         _write_wine_buy_status({"dryRun": dry, "deficit": deficit, "bought": 0, "spent": 0,
-                                "note": "sem entreposto comercial", "buys": []})
+                                "note": lm("wine_buy_note_no_market"), "buys": []})
         return
 
     gold, _gp = getGold(session, commercial[0])
@@ -941,7 +941,7 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
         _notify_buy_blocked(lm("wine_buy_blocked_gold_floor"),
                             lm("wine_buy_blocked_gold_detail", gold=gold, floor=gold_floor))
         _write_wine_buy_status({"dryRun": dry, "deficit": deficit, "bought": 0, "spent": 0,
-                                "gold": gold, "note": "ouro no piso", "buys": []})
+                                "gold": gold, "note": lm("wine_buy_blocked_gold_floor"), "buys": []})
         return
 
     try:
@@ -968,7 +968,7 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
         logger.info(lm("wine_buy_no_free_ships"))
         _notify_buy_blocked(lm("wine_buy_blocked_no_ships"), lm("wine_buy_blocked_kept_for_farm"))
         _write_wine_buy_status({"dryRun": dry, "deficit": deficit, "bought": 0, "spent": 0,
-                                "gold": gold, "note": "sem navios livres", "buys": []})
+                                "gold": gold, "note": lm("wine_buy_blocked_no_ships"), "buys": []})
         return
 
     max_price = int(settings["maxPricePerUnit"])
@@ -1041,11 +1041,11 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
             remaining -= amt
 
     avg = round(spent / bought, 1) if bought else 0
-    note = "plano (dry-run)" if dry else "compra executada"
+    note = lm("wine_buy_note_dry") if dry else lm("wine_buy_note_done")
     if bought == 0:
-        note = "sem ofertas dentro do tecto de preço" if cheapest is None else "nada comprado"
+        note = lm("wine_buy_note_no_offers") if cheapest is None else lm("wine_buy_note_nothing")
     if failed:
-        note += " (%d compra(s) não confirmada(s) pelo jogo)" % failed
+        note = lm("wine_buy_note_unconfirmed", note=note, n=failed)
     _write_wine_buy_status({"dryRun": dry, "deficit": deficit, "bought": bought,
                             "spent": spent, "avgPrice": avg, "cheapest": cheapest,
                             "gold": gold, "goldFloor": gold_floor, "note": note,

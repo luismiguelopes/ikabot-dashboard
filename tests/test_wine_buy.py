@@ -118,7 +118,7 @@ def test_price_ceiling_blocks_expensive_offers(monkeypatch, tmp_path):
     offers = [_offer("Seller", "A", 50000, 40)]      # 40 > ceiling 15
     calls, status = _run(monkeypatch, tmp_path, resources, offers, {"dryRun": False, "maxPricePerUnit": 15})
     assert calls == [] and status["bought"] == 0
-    assert "tecto" in status["note"]
+    assert status["note"] == "no offers within the price cap"
 
 
 def test_gold_floor_is_never_crossed(monkeypatch, tmp_path):
@@ -176,7 +176,7 @@ def test_noncritical_yields_ships_to_farm(monkeypatch, tmp_path):
     calls, status = _run(monkeypatch, tmp_path, resources, offers,
                          {"dryRun": False}, reserve_all=True)
     assert calls == [] and status["bought"] == 0
-    assert "navios" in status["note"]
+    assert status["note"] == "no free ships"
 
 
 def test_critical_bypasses_ship_reserve(monkeypatch, tmp_path):
@@ -199,7 +199,7 @@ def test_refused_purchase_is_not_counted(monkeypatch, tmp_path):
     calls, status = _run(monkeypatch, tmp_path, resources, offers, {"dryRun": False}, answer=refused)
     assert len(calls) == 1                           # it was attempted…
     assert status["bought"] == 0 and status["spent"] == 0 and status["buys"] == []
-    assert status["failedBuys"] == 1 and "não confirmada" in status["note"]
+    assert status["failedBuys"] == 1 and "not confirmed" in status["note"]
 
 
 def test_unreadable_answer_is_settled_by_the_gold(monkeypatch, tmp_path):
@@ -246,3 +246,25 @@ def test_no_purchase_yet_has_no_last_purchase(monkeypatch, tmp_path):
     resources = {"A": _city(300, 0)}
     _, plan = _run(monkeypatch, tmp_path, resources, [_offer("Seller", "A", 50000, 8)], {"dryRun": True})
     assert "lastPurchase" not in plan
+
+
+def test_status_notes_follow_log_lang(monkeypatch):
+    """#64: the card shows these notes as-is. With LOG_LANG=pt they must stay exactly the
+    texts the buyer wrote before the change."""
+    import empire_utils as eu
+    pt = {"wine_buy_note_no_deficit": "sem défice — nada a comprar",
+          "wine_buy_note_no_market": "sem entreposto comercial",
+          "wine_buy_blocked_gold_floor": "ouro no piso",
+          "wine_buy_blocked_no_ships": "sem navios livres",
+          "wine_buy_note_dry": "plano (dry-run)",
+          "wine_buy_note_done": "compra executada",
+          "wine_buy_note_no_offers": "sem ofertas dentro do tecto de preço",
+          "wine_buy_note_nothing": "nada comprado"}
+    monkeypatch.setattr(eu, "LOG_LANG", "pt")
+    for key, text in pt.items():
+        assert eu.lm(key) == text, key
+    assert (eu.lm("wine_buy_note_unconfirmed", note="nada comprado", n=2)
+            == "nada comprado (2 compra(s) não confirmada(s) pelo jogo)")
+    monkeypatch.setattr(eu, "LOG_LANG", "en")
+    assert (eu.lm("wine_buy_note_unconfirmed", note="purchase done", n=1)
+            == "purchase done (1 purchase(s) not confirmed by the game)")
