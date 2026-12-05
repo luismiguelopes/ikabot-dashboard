@@ -504,6 +504,19 @@ _LM = {
         "en": "[spy-build] training refused in {city}: {reason}",
         "pt": "[spy-build] treino recusado em {city}: {reason}",
     },
+    # Why a town got fewer spies than it needs (spy_build_status.json "notes").
+    "spy_build_note_per_pass": {
+        "en": "per-pass limit",
+        "pt": "limite por passagem",
+    },
+    "spy_build_note_crystal": {
+        "en": "crystal at the floor",
+        "pt": "cristal no piso",
+    },
+    "spy_build_note_gold": {
+        "en": "gold at the floor",
+        "pt": "ouro no piso",
+    },
     # ── building costs (costs_collector) ──
     "costs_table_unreadable": {
         "en": "[costs] cost table for {building} unreadable",

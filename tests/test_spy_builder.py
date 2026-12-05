@@ -48,13 +48,13 @@ def test_gold_floor_brake():
     orders, notes = sb.plan_spy_builds({"1": _c(free=30), "2": _c(free=20)}, OWN, RICH, {},
                                        gold, S)
     assert sum(o["amount"] for o in orders) == 7
-    assert notes["A"] == "7/30 — ouro no piso" and notes["B"] == "0/20 — ouro no piso"
+    assert notes["A"] == "7/30 — gold at the floor" and notes["B"] == "0/20 — gold at the floor"
 
 
 def test_crystal_floor_counts_building_queue_reservations():
     res = {"A": {"Crystal": S["crystalFloor"] + 1000 + 40 * 3}}
     orders, notes = sb.plan_spy_builds({"1": _c(free=30)}, OWN, res, {"A": 1000}, 10**7, S)
-    assert orders[0]["amount"] == 3 and notes["A"] == "3/30 — cristal no piso"
+    assert orders[0]["amount"] == 3 and notes["A"] == "3/30 — crystal at the floor"
 
 
 def test_per_pass_cap_spreads_over_passes():
@@ -62,7 +62,7 @@ def test_per_pass_cap_spreads_over_passes():
     orders, notes = sb.plan_spy_builds({"1": _c(free=30), "2": _c(free=30)}, OWN, RICH, {},
                                        10**7, s)
     assert sum(o["amount"] for o in orders) == 35
-    assert "limite por passagem" in notes["B"]
+    assert "per-pass limit" in notes["B"]
 
 
 def _env(monkeypatch, tmp_path, settings=None, counts_age=60):
@@ -154,3 +154,18 @@ def test_preview_plans_dry_even_when_live_and_keeps_the_interval(monkeypatch, tm
     st = json.loads((tmp_path / "spy_build_status.json").read_text())
     assert st["dryRun"] is True and st["preview"] is True and st["ordered"] == 4
     assert st["lastPassAt"] == 0 and seen == []          # no alert, interval untouched
+
+
+def test_notes_follow_log_lang_and_keep_the_portuguese_texts(monkeypatch):
+    """#64: with LOG_LANG=pt the notes stay exactly what the card showed before."""
+    import empire_utils as eu
+    monkeypatch.setattr(eu, "LOG_LANG", "pt")
+    gold = S["goldFloor"] + 150 * 7 + 100
+    _, notes = sb.plan_spy_builds({"1": _c(free=30), "2": _c(free=20)}, OWN, RICH, {}, gold, S)
+    assert notes == {"A": "7/30 — ouro no piso", "B": "0/20 — ouro no piso"}
+    res = {"A": {"Crystal": S["crystalFloor"] + 40 * 3}}
+    _, notes = sb.plan_spy_builds({"1": _c(free=30)}, OWN, res, {}, 10**7, S)
+    assert notes["A"] == "3/30 — cristal no piso"
+    _, notes = sb.plan_spy_builds({"1": _c(free=30), "2": _c(free=20)}, OWN, RICH, {}, 10**7,
+                                  dict(S, maxPerPass=30))
+    assert notes["B"] == "limite por passagem"
