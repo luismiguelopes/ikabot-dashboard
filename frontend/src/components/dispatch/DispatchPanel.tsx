@@ -4,7 +4,7 @@ import { useLiveClock } from '../../hooks/useLiveClock'
 import { addFarmTarget } from '../../hooks/useFarmTargets'
 import { Card, CardHeader } from '../ui/Card'
 import { askConfirm } from '../ui/Modal'
-import { apiAction } from '../../api'
+import { apiAction, apiErrorText } from '../../api'
 import { btnClass, travelSecs } from './shared'
 import type { MilitaryUnit } from './shared'
 import { computeDispatchAfter, searchTargets, type DispatchTarget, type PendingAttack, type ScheduleType } from './dispatchModel'
@@ -116,7 +116,7 @@ export function DispatchPanel() {
         }),
       })
       const json = await res.json()
-      if (!res.ok) throw new Error(json.error ?? 'Erro desconhecido')
+      if (!res.ok) throw new Error(apiErrorText(json))
       setFeedback({ ok: true, msg: `Agendado → ${target.cityName} (${target.playerName})` })
       setUnitQty({})
       setTarget(null)

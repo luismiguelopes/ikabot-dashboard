@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { pollInterval, clearPoll } from '../api'
+import { pollInterval, clearPoll, apiErrorText } from '../api'
 import { useT } from '../i18n'
 import { Card } from './ui/Card'
 import { PageHeader } from './ui/PageHeader'
@@ -31,10 +31,10 @@ export function LogsPage() {
   const fetchLogs = useCallback(() => {
     fetch(`/api/logs?lines=${count}`)
       .then(r => r.json())
-      .then((d: { lines?: string[]; note?: string; error?: string }) => {
+      .then((d: { lines?: string[]; note?: string; error?: string; code?: string }) => {
         // a passing failure (no `lines` in the answer) must not wipe the log off the screen
         if (Array.isArray(d.lines)) setLines(d.lines)
-        setNote(d.note ?? d.error ?? null)
+        setNote(d.code || d.note || d.error ? apiErrorText(d) : null)
       })
       .catch(() => {})
   }, [count])

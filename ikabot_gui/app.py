@@ -125,7 +125,7 @@ def load_all_data():
             (RESOURCES_JSON_PATH,      "resources.json"),
         ]:
             if not os.path.exists(path):
-                return None, f"Ficheiro {name} não encontrado!"
+                return None, name
         with open(EMPIRE_JSON_PATH) as f:
             empire_data = json.load(f)
         with open(STATUS_SUMMARY_JSON_PATH) as f:
@@ -272,6 +272,77 @@ def api_logout():
 
 
 # the catch-all; unknown paths fall back to index.html (SPA routing).
+# ── API errors (#64) ─────────────────────────────────────────────────────────
+# Every fixed error answer carries a stable `code`; the dashboard translates it into its own UI
+# language (apierr_<code> in i18n.tsx), which is not LOG_LANG. `error` is the English text,
+# shown when the dashboard does not know the code; `params` fill the placeholders.
+_API_ERRORS = {
+    "not_found":               "Not found",
+    "data_file_missing":       "File {name} not found!",
+    "costs_not_ready":         "building_costs.json not found. Wait for the bot's next cycle.",
+    "world_scan_not_ready":    "world_scan.json not found. Wait for the first weekly scan or force one.",
+    "db_unavailable":          "Database unavailable",
+    "invalid_status":          "Invalid status",
+    "mark_not_saved":          "The mark was not saved: {detail}",
+    "text_required":           "text is required",
+    "note_not_saved":          "The note was not saved: {detail}",
+    "invalid_id":              "Invalid id",
+    "queue_item_gone":         "That item is no longer in the queue — list refreshed",
+    "invalid_index":           "Invalid index",
+    "index_out_of_range":      "Index out of range",
+    "invalid_target_level":    "Invalid targetLevel",
+    "build_fields_required":   "cityName, buildingName and targetLevel are required",
+    "items_required":          "items is required (a non-empty list)",
+    "invalid_active_hours":    "Invalid active hours",
+    "active_hours_order":      "Active hours must go from an earlier hour to a later one, "
+                               "within the same day (e.g. 7 → 23).",
+    "invalid_reorder_indices": "Invalid fromIndex/toIndex",
+    "radius_not_integer":      "radius must be an integer",
+    "radius_out_of_range":     "radius must be between {min} and {max}",
+    "missing_fields":          "Missing fields: {fields}",
+    "same_origin_dest":        "Origin and destination must be different",
+    "invalid_resources":       "Invalid resources",
+    "no_resource_selected":    "Select at least one resource",
+    "ships_required":          "Number of ships required",
+    "invalid_ship_type":       "Invalid shipType",
+    "launch_time_passed":      "Launch time has already passed",
+    "id_required":             "id is required",
+    "transport_not_found":     "Transport not found",
+    "dest_city_required":      "Destination city required",
+    "invalid_loadout":         "Invalid loadout",
+    "invalid_fleet_loadout":   "Invalid fleet loadout",
+    "target_id_required":      "targetCityId is required",
+    "raid_in_progress":        "Troops are on their way to or back from this target — "
+                               "the farm relaunches by itself when they arrive.",
+    "target_not_found":        "Target not found",
+    "units_empty":             "units cannot be empty",
+    "dispatching":             "The bot is dispatching this attack — it can no longer be cancelled",
+    "attack_not_found":        "Attack not found",
+    "invalid_mission_type":    "missionType must be 'army' or 'fleet'",
+    "invalid_target_type":     "targetType must be 'own' or 'enemy'",
+    "city_id_required":        "cityId required",
+    "imported_mission_no_spy": "Imported mission with no active spy — use the normal dispatch",
+    "spies_gone":              "This city's spies were captured or never left — send new spies",
+    "no_stationed_spy":        "No spy stationed in that city",
+    "imported_mission_no_recall": "Imported mission — no real spy to recall",
+    "no_active_spy":           "No active spy in that city",
+}
+
+
+def _api_error_body(code, **params):
+    body = {"error": _API_ERRORS[code].format(**params), "code": code}
+    if params:
+        body["params"] = {k: str(v) for k, v in params.items()}
+    return body
+
+
+def _api_error(code, status, **extra_and_params):
+    """(response, status) for a fixed API error. Keyword arguments fill the text's
+    placeholders; `extra` (a dict) adds fields such as {"stale": True}."""
+    extra = extra_and_params.pop("extra", None) or {}
+    return jsonify({**_api_error_body(code, **extra_and_params), **extra}), status
+
+
 FRONTEND_DIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dist")
 
 
@@ -279,7 +350,7 @@ FRONTEND_DIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dist")
 @app.route("/<path:path>")
 def serve_frontend(path="index.html"):
     if path.startswith("api/"):
-        return jsonify({"error": "not found"}), 404
+        return _api_error("not_found", 404)
     if not os.path.isdir(FRONTEND_DIST):
         return render_template("index.html")   # legacy fallback (dist not mounted)
     full = os.path.normpath(os.path.join(FRONTEND_DIST, path))
@@ -290,9 +361,9 @@ def serve_frontend(path="index.html"):
 
 @app.route("/api/data")
 def api_data():
-    data, error = load_all_data()
-    if error:
-        return jsonify({"error": error}), 404
+    data, missing = load_all_data()
+    if missing:
+        return _api_error("data_file_missing", 404, name=missing)
     return jsonify(data)
 
 
@@ -451,7 +522,7 @@ def api_building_costs():
         except Exception:
             pass
     if not os.path.exists(BUILDING_COSTS_JSON_PATH):
-        return jsonify({"error": "building_costs.json não encontrado. Aguarda o próximo ciclo do bot."}), 404
+        return _api_error("costs_not_ready", 404)
     with open(BUILDING_COSTS_JSON_PATH) as f:
         return jsonify(json.load(f))
 
@@ -460,7 +531,7 @@ def api_building_costs():
 def api_building_costs_refresh():
     os.makedirs(LOGS_DIR, exist_ok=True)
     open(FORCE_COSTS_FLAG_PATH, "w").close()
-    return jsonify({"ok": True, "message": "Extração forçada agendada para o próximo ciclo do bot."})
+    return jsonify({"ok": True, "message": "Forced extraction scheduled for the bot's next cycle."})
 
 
 @app.route("/api/movements/refresh", methods=["POST"])
@@ -500,7 +571,7 @@ def api_data_status():
 @app.route("/api/world-scan")
 def api_world_scan():
     if not os.path.exists(WORLD_SCAN_JSON_PATH):
-        return jsonify({"error": "world_scan.json não encontrado. Aguarda o primeiro scan semanal ou força um."}), 404
+        return _api_error("world_scan_not_ready", 404)
     with open(WORLD_SCAN_JSON_PATH) as f:
         scan = json.load(f)
     # Marks live in the database only (the legacy player_marks.json was merged into it and
@@ -553,7 +624,7 @@ def api_world_scan_status():
 def api_world_scan_refresh():
     os.makedirs(LOGS_DIR, exist_ok=True)
     open(FORCE_WORLD_SCAN_FLAG, "w").close()
-    return jsonify({"ok": True, "message": "Scan forçado agendado para o próximo ciclo do bot."})
+    return jsonify({"ok": True, "message": "Forced scan scheduled for the bot's next cycle."})
 
 
 @app.route("/api/world-scan/mark", methods=["POST"])
@@ -566,7 +637,7 @@ def api_world_scan_mark():
     status = body.get("status", "novo")
     note = body.get("note", "")
     if status not in ("novo", "visto", "alvo", "ignorar"):
-        return jsonify({"error": "Status inválido"}), 400
+        return _api_error("invalid_status", 400)
     # Ignore/un-ignore always key on player+island (matching the bot's auto-ignore and the
     # Ignoradas tab's un-ignore), so a city-keyed mark can't shadow them. Other statuses
     # keep the historical city-or-island key.
@@ -589,8 +660,8 @@ def api_world_scan_mark():
                           expires_at=None, ignore_count=0)
             return jsonify({"ok": True})
         except Exception as e:
-            return jsonify({"error": "A marca não ficou gravada: %s" % e}), 500
-    return jsonify({"error": "Base de dados indisponível"}), 503
+            return _api_error("mark_not_saved", 500, detail=e)
+    return _api_error("db_unavailable", 503)
 
 
 @app.route("/api/world-scan/action", methods=["POST"])
@@ -601,15 +672,15 @@ def api_world_scan_action():
     island_y  = str(body.get("islandY", ""))
     text = str(body.get("text", "")).strip()
     if not text:
-        return jsonify({"error": "text is required"}), 400
+        return _api_error("text_required", 400)
     mark_key = f"{player_id}_{island_x}_{island_y}"
     if _db:
         try:
             _db.append_action(mark_key, player_id, island_x, island_y, text)
             return jsonify({"ok": True})
         except Exception as e:
-            return jsonify({"error": "A nota não ficou gravada: %s" % e}), 500
-    return jsonify({"error": "Base de dados indisponível"}), 503
+            return _api_error("note_not_saved", 500, detail=e)
+    return _api_error("db_unavailable", 503)
 
 
 def _load_building_queue():
@@ -653,18 +724,17 @@ def _queue_index_of(city_queue, body, index_key="index"):
         try:
             wanted = int(body["id"])
         except (ValueError, TypeError):
-            return None, (jsonify({"error": "id inválido"}), 400)
+            return None, _api_error("invalid_id", 400)
         for i, it in enumerate(city_queue):
             if it.get("id") == wanted:
                 return i, None
-        return None, (jsonify({"error": "Esse item já não está na fila — lista actualizada",
-                               "stale": True}), 409)
+        return None, _api_error("queue_item_gone", 409, extra={"stale": True})
     try:
         index = int(body.get(index_key, -1))
     except (ValueError, TypeError):
-        return None, (jsonify({"error": "index inválido"}), 400)
+        return None, _api_error("invalid_index", 400)
     if index < 0 or index >= len(city_queue):
-        return None, (jsonify({"error": "index fora do intervalo"}), 400)
+        return None, _api_error("index_out_of_range", 400)
     return index, None
 
 
@@ -676,9 +746,9 @@ def api_building_queue_add():
     try:
         target_level = int(body.get("targetLevel", 0))
     except (ValueError, TypeError):
-        return jsonify({"error": "targetLevel inválido"}), 400
+        return _api_error("invalid_target_level", 400)
     if not city_name or not building_name or target_level < 1:
-        return jsonify({"error": "cityName, buildingName e targetLevel são obrigatórios"}), 400
+        return _api_error("build_fields_required", 400)
 
     data = _load_building_queue()
     data.setdefault("queues", {}).setdefault(city_name, [])
@@ -699,7 +769,7 @@ def api_building_queue_add_many():
     body = request.get_json(silent=True) or {}
     items = body.get("items")
     if not isinstance(items, list) or not items:
-        return jsonify({"error": "items obrigatório (lista não vazia)"}), 400
+        return _api_error("items_required", 400)
 
     data = _load_building_queue()
     queues = data.setdefault("queues", {})
@@ -715,7 +785,7 @@ def api_building_queue_add_many():
             level = 0
         if not city or not building or level < 1:
             results.append({"cityName": city, "buildingName": building, "status": "error",
-                            "error": "cityName, buildingName e targetLevel são obrigatórios"})
+                            **_api_error_body("build_fields_required")})
             continue
         city_queue = queues.setdefault(city, [])
         if any(q.get("building") == building for q in city_queue):
@@ -788,13 +858,12 @@ def api_building_queue_settings():
         try:
             s, e = int(ah.get("start", 0)), int(ah.get("end", 24))
         except (ValueError, TypeError, OverflowError):
-            return jsonify({"error": "Horas activas inválidas"}), 400
+            return _api_error("invalid_active_hours", 400)
         # An inverted or empty window (22→6) used to be dropped while answering "ok".
         # The window cannot cross midnight: it is one stretch within the day. Refused → nothing
         # at all is saved, not even the buffer sent with it.
         if not settings_registry.is_hour_window(s, e):
-            return jsonify({"error": "As horas activas têm de ir de uma hora mais cedo para "
-                                     "uma mais tarde, no mesmo dia (ex.: 7 → 23)."}), 400
+            return _api_error("active_hours_order", 400)
         changes["activeHours"] = {"start": s, "end": e}
     if "resourceBuffer" in body:
         changes["resourceBuffer"] = body["resourceBuffer"]   # unusable → the stored one is kept
@@ -820,9 +889,9 @@ def api_building_queue_reorder():
         else:
             to_idx = int(body.get("toIndex", -1))
     except (ValueError, TypeError):
-        return jsonify({"error": "fromIndex/toIndex inválidos"}), 400
+        return _api_error("invalid_reorder_indices", 400)
     if not (0 <= from_idx < n and 0 <= to_idx < n) or from_idx == to_idx:
-        return jsonify({"error": "índices inválidos"}), 400
+        return _api_error("invalid_reorder_indices", 400)
 
     item = city_queue.pop(from_idx)
     city_queue.insert(to_idx, item)
@@ -1037,10 +1106,10 @@ def api_world_scan_settings_post():
         try:
             radius = int(body["radius"])
         except (TypeError, ValueError):
-            return jsonify({"error": "radius must be an integer"}), 400
+            return _api_error("radius_not_integer", 400)
         if not WORLD_SCAN_RADIUS_MIN <= radius <= WORLD_SCAN_RADIUS_MAX:
-            return jsonify({"error": f"radius must be between {WORLD_SCAN_RADIUS_MIN} "
-                                     f"and {WORLD_SCAN_RADIUS_MAX}"}), 400
+            return _api_error("radius_out_of_range", 400,
+                              min=WORLD_SCAN_RADIUS_MIN, max=WORLD_SCAN_RADIUS_MAX)
         changes["radius"] = radius
     settings = settings_registry.update("world_scan", changes, WORLD_SCAN_SETTINGS_PATH)
     return jsonify({"ok": True, **settings})
@@ -1067,7 +1136,7 @@ def api_espionage_dispatch():
                 "targetPlayerName", "targetCityName", "islandX", "islandY"]
     missing = [k for k in required if str(body.get(k, "")).strip() == ""]
     if missing:
-        return jsonify({"error": f"Missing fields: {missing}"}), 400
+        return _api_error("missing_fields", 400, fields=", ".join(missing))
 
     item = {
         "id":               str(uuid.uuid4())[:8],
@@ -1089,7 +1158,7 @@ def api_espionage_dispatch():
     }
 
     if not _db:
-        return jsonify({"error": "Base de dados indisponível"}), 503
+        return _api_error("db_unavailable", 503)
     try:
         _db.queue_add("spy_dispatch", item)
     except Exception as e:
@@ -1143,24 +1212,24 @@ def api_transport_queue_add():
     required = ["originCityId", "originCityName", "destCityId", "destCityName"]
     missing = [k for k in required if str(data.get(k, "")).strip() == ""]
     if missing:
-        return jsonify({"error": f"Campo obrigatório: {missing}"}), 400
+        return _api_error("missing_fields", 400, fields=", ".join(missing))
     if str(data["originCityId"]) == str(data["destCityId"]):
-        return jsonify({"error": "Origem e destino têm de ser diferentes"}), 400
+        return _api_error("same_origin_dest", 400)
 
     try:
         resources = [max(0, int(a)) for a in (data.get("resources") or [])][:5]
     except (ValueError, TypeError):
-        return jsonify({"error": "resources inválidos"}), 400
+        return _api_error("invalid_resources", 400)
     resources += [0] * (5 - len(resources))
     if sum(resources) <= 0:
-        return jsonify({"error": "Selecciona pelo menos um recurso"}), 400
+        return _api_error("no_resource_selected", 400)
 
     ships = int(data.get("ships", 0))
     if ships <= 0:
-        return jsonify({"error": "Número de navios obrigatório"}), 400
+        return _api_error("ships_required", 400)
     ship_type = data.get("shipType", "transporters")
     if ship_type not in ("transporters", "freighters"):
-        return jsonify({"error": "shipType inválido"}), 400
+        return _api_error("invalid_ship_type", 400)
 
     now = int(time.time())
     schedule_type = data.get("scheduleType", "now")
@@ -1169,12 +1238,12 @@ def api_transport_queue_add():
     elif schedule_type == "at":
         dispatch_after = int(data.get("dispatchAfter", now))
         if dispatch_after <= now:
-            return jsonify({"error": "Hora de lançamento já passou"}), 400
+            return _api_error("launch_time_passed", 400)
     else:
         dispatch_after = now + 10
 
     if not _db:
-        return jsonify({"error": "Base de dados indisponível"}), 503
+        return _api_error("db_unavailable", 503)
 
     item = {
         "id":             str(uuid.uuid4())[:8],
@@ -1201,15 +1270,15 @@ def api_transport_queue_cancel():
     data = request.get_json(silent=True) or {}
     item_id = data.get("id")
     if not item_id:
-        return jsonify({"error": "id obrigatório"}), 400
+        return _api_error("id_required", 400)
     if not _db:
-        return jsonify({"error": "Base de dados indisponível"}), 503
+        return _api_error("db_unavailable", 503)
     try:
         removed = _db.queue_remove("transport", [item_id])
     except Exception as e:
         return jsonify({"error": str(e)}), 500
     if removed == 0:
-        return jsonify({"error": "Transporte não encontrado"}), 404
+        return _api_error("transport_not_found", 404)
     return jsonify({"status": "cancelled"})
 
 
@@ -1233,7 +1302,7 @@ def api_consolidate_post():
     current = settings_registry.load("consolidate", CONSOLIDATE_SETTINGS_PATH)
     enabled = bool(data.get("enabled", current["enabled"]))
     if enabled and not str(data.get("destCityId", current["destCityId"]) or ""):
-        return jsonify({"error": "Cidade de destino obrigatória"}), 400
+        return _api_error("dest_city_required", 400)
     # Merge: keys the form does not send (skipResources, respectDestCap…) keep their value.
     settings = settings_registry.update("consolidate", data, CONSOLIDATE_SETTINGS_PATH)
     return jsonify({"status": "ok", "settings": settings})
@@ -1354,12 +1423,12 @@ def api_farm_army_set():
     # spyAgents to 1 when absent), so toggling the ship reserve stored a half-typed loadout.
     # A loadout that cannot be read is an error for the user to see (the registry would
     # silently keep the stored one); everything else — types, limits — is the registry's.
-    for key, msg in (("army", "loadout inválida"), ("fleet", "loadout de frota inválida")):
+    for key, code in (("army", "invalid_loadout"), ("fleet", "invalid_fleet_loadout")):
         if key in data:
             try:
                 {str(k): int(v) for k, v in (data.get(key) or {}).items()}
             except (ValueError, TypeError, AttributeError):
-                return jsonify({"error": msg}), 400
+                return _api_error(code, 400)
     s = settings_registry.update("farm", data, FARM_SETTINGS_PATH)
     return jsonify({"ok": True, "settings": {k: s[k] for k in settings_registry.defaults("farm")},
                     **{k: s[k] for k in
@@ -1481,10 +1550,10 @@ def _seed_farm_target_intel(city_id, island_x, island_y):
 @app.route("/api/farm/add", methods=["POST"])
 def api_farm_add():
     if not _db:
-        return jsonify({"error": "Base de dados indisponível"}), 503
+        return _api_error("db_unavailable", 503)
     data = request.get_json(silent=True) or {}
     if not str(data.get("targetCityId", "")).strip():
-        return jsonify({"error": "targetCityId obrigatório"}), 400
+        return _api_error("target_id_required", 400)
     try:
         _db.farm_add({
             "targetCityId":   str(data["targetCityId"]),
@@ -1542,11 +1611,11 @@ def _unignore_farm_target(city_id):
 @app.route("/api/farm/update", methods=["POST"])
 def api_farm_update():
     if not _db:
-        return jsonify({"error": "Base de dados indisponível"}), 503
+        return _api_error("db_unavailable", 503)
     data = request.get_json(silent=True) or {}
     tid = str(data.get("targetCityId", "")).strip()
     if not tid:
-        return jsonify({"error": "targetCityId obrigatório"}), 400
+        return _api_error("target_id_required", 400)
     fields = {}
     if "enabled" in data:        fields["enabled"] = 1 if data["enabled"] else 0
     if "intervalHours" in data:  fields["interval_hours"] = max(1, min(168, int(data["intervalHours"])))
@@ -1563,8 +1632,7 @@ def api_farm_update():
         # then read against the wrong round.
         cur = _db.farm_get(tid) or {}
         if cur.get("state") == "ATTACKING":
-            return jsonify({"error": "Há tropas a caminho ou a regressar deste alvo — "
-                                     "o farm relança sozinho quando chegarem."}), 409
+            return _api_error("raid_in_progress", 409)
         fields["state"] = "IDLE"
         fields["next_run_at"] = 0
     try:
@@ -1579,17 +1647,17 @@ def api_farm_update():
 @app.route("/api/farm/remove", methods=["POST"])
 def api_farm_remove():
     if not _db:
-        return jsonify({"error": "Base de dados indisponível"}), 503
+        return _api_error("db_unavailable", 503)
     data = request.get_json(silent=True) or {}
     tid = str(data.get("targetCityId", "")).strip()
     if not tid:
-        return jsonify({"error": "targetCityId obrigatório"}), 400
+        return _api_error("target_id_required", 400)
     try:
         removed = _db.farm_remove(tid)
     except Exception as e:
         return jsonify({"error": str(e)}), 500
     if removed == 0:
-        return jsonify({"error": "Alvo não encontrado"}), 404
+        return _api_error("target_not_found", 404)
     return jsonify({"ok": True})
 
 
@@ -1820,7 +1888,7 @@ def api_wine_buy_status():
 def api_wine_buy_preview():
     os.makedirs(LOGS_DIR, exist_ok=True)
     open(os.path.join(LOGS_DIR, ".force_wine_buy"), "w").close()
-    return jsonify({"ok": True, "message": "Preview de compra agendado (≤60s)."})
+    return jsonify({"ok": True, "message": "Purchase preview scheduled (≤60s)."})
 
 
 # ── Autonomous spy training (F14) ─────────────────────────────────────────────
@@ -1864,7 +1932,7 @@ def api_spy_build_preview():
 def api_military_refresh():
     os.makedirs(LOGS_DIR, exist_ok=True)
     open(os.path.join(LOGS_DIR, ".force_military_update"), "w").close()
-    return jsonify({"ok": True, "message": "Actualização militar agendada (≤60s)."})
+    return jsonify({"ok": True, "message": "Military update scheduled (≤60s)."})
 
 
 @app.route("/api/espionage/attack-queue")
@@ -1884,13 +1952,13 @@ def api_attack_queue_add():
     for field in ["originCityId", "originCityName", "targetCityId", "targetCityName",
                   "targetPlayerName", "islandX", "islandY", "islandId"]:
         if not str(data.get(field, "")).strip():
-            return jsonify({"error": f"Campo obrigatório: {field}"}), 400
+            return _api_error("missing_fields", 400, fields=field)
     units = {str(k): int(v) for k, v in (data.get("units") or {}).items() if int(v) > 0}
     if not units:
-        return jsonify({"error": "units não pode estar vazio"}), 400
+        return _api_error("units_empty", 400)
 
     if not _db:
-        return jsonify({"error": "Base de dados indisponível"}), 503
+        return _api_error("db_unavailable", 503)
 
     delay_min = _rnd.randint(5, 20)
     item = {
@@ -1941,9 +2009,9 @@ def api_attack_queue_cancel():
     data = request.get_json(silent=True) or {}
     attack_id = data.get("id")
     if not attack_id:
-        return jsonify({"error": "id obrigatório"}), 400
+        return _api_error("id_required", 400)
     if not _db:
-        return jsonify({"error": "Base de dados indisponível"}), 503
+        return _api_error("db_unavailable", 503)
     try:
         item = next((it for it in _db.queue_items("attack") if it.get("id") == attack_id), None)
     except Exception as e:
@@ -1951,14 +2019,13 @@ def api_attack_queue_cancel():
     if item and _attack_being_dispatched(item):
         # The bot reads the queue once per pass and dispatches from that copy: removing the row
         # now would say "cancelled" while the attack still leaves (P13.36).
-        return jsonify({"error": "O bot está a despachar este ataque — já não dá para cancelar",
-                        "code": "dispatching"}), 409
+        return _api_error("dispatching", 409)
     try:
         removed = _db.queue_remove("attack", [attack_id])
     except Exception as e:
         return jsonify({"error": str(e)}), 500
     if removed == 0:
-        return jsonify({"error": "Ataque não encontrado"}), 404
+        return _api_error("attack_not_found", 404)
     return jsonify({"status": "cancelled"})
 
 
@@ -1970,19 +2037,19 @@ def api_dispatch_combat():
                 "targetPlayerName", "islandX", "islandY", "islandId", "missionType"]
     missing = [k for k in required if str(data.get(k, "")).strip() == ""]
     if missing:
-        return jsonify({"error": f"Campo obrigatório: {missing}"}), 400
+        return _api_error("missing_fields", 400, fields=", ".join(missing))
 
     units = {str(k): int(v) for k, v in (data.get("units") or {}).items() if int(v) > 0}
     if not units:
-        return jsonify({"error": "units não pode estar vazio"}), 400
+        return _api_error("units_empty", 400)
 
     mission_type = data["missionType"]
     if mission_type not in ("army", "fleet"):
-        return jsonify({"error": "missionType deve ser 'army' ou 'fleet'"}), 400
+        return _api_error("invalid_mission_type", 400)
 
     target_type = data.get("targetType", "enemy")
     if target_type not in ("own", "enemy"):
-        return jsonify({"error": "targetType deve ser 'own' ou 'enemy'"}), 400
+        return _api_error("invalid_target_type", 400)
 
     now = int(time.time())
     schedule_type = data.get("scheduleType", "now")
@@ -1992,12 +2059,12 @@ def api_dispatch_combat():
     elif schedule_type == "at":
         dispatch_after = int(data.get("dispatchAfter", now))
         if dispatch_after <= now:
-            return jsonify({"error": "Hora de lançamento já passou"}), 400
+            return _api_error("launch_time_passed", 400)
     else:
         dispatch_after = now + 10
 
     if not _db:
-        return jsonify({"error": "Base de dados indisponível"}), 503
+        return _api_error("db_unavailable", 503)
 
     item = {
         "id":               str(uuid.uuid4())[:8],
@@ -2067,10 +2134,10 @@ def api_espionage_force_warehouse():
     body    = request.get_json(force=True)
     city_id = str(body.get("cityId", ""))
     if not city_id:
-        return jsonify({"error": "cityId required"}), 400
+        return _api_error("city_id_required", 400)
 
     if not _db:
-        return jsonify({"error": "Base de dados indisponível"}), 503
+        return _api_error("db_unavailable", 503)
     data     = _db.missions_load()
     missions = data.get("missions", [])
     now      = int(time.time())
@@ -2089,19 +2156,19 @@ def api_espionage_force_warehouse():
             _db.missions_save(data)
             return jsonify({"ok": True})
         if m.get("state") in ("EXECUTING_WAREHOUSE", "EXECUTING_GARRISON"):
-            return jsonify({"ok": True, "message": "Missão já em execução"})
+            return jsonify({"ok": True, "message": "Mission already running"})
         # DONE = spy parked after a clean run; FAILED = a run was abandoned but the spy may
         # still be stationed (transient rejection / missing report). Re-arm either one — the
         # bot re-fetches the safehouse and only acts if the spy is really there.
         if m.get("state") in ("DONE", "FAILED"):
             if not m.get("originCityId"):
                 # Synthetic imported mission — no real spy stationed, cannot re-execute
-                return jsonify({"error": "Missão importada sem espião activo — usa o dispatch normal"}), 400
+                return _api_error("imported_mission_no_spy", 400)
             err = str(m.get("error") or "").lower()
             if m.get("state") == "FAILED" and any(k in err for k in _SPY_GONE_MARKERS):
                 # Mirrors espionage_manager._SPY_GONE_MARKERS: re-arming would only end in
                 # "espião desapareceu" again — tell the user to send fresh spies instead.
-                return jsonify({"error": "Os espiões desta cidade foram capturados ou nunca partiram — envia espiões novos"}), 409
+                return _api_error("spies_gone", 409)
             missions[i]["state"] = "WAITING_AT_CITY"
             missions[i]["executeAfter"] = now - 1
             missions[i]["garrisonResult"] = None
@@ -2113,7 +2180,7 @@ def api_espionage_force_warehouse():
             _db.missions_save(data)
             return jsonify({"ok": True})
 
-    return jsonify({"error": "Nenhum espião estacionado nessa cidade"}), 404
+    return _api_error("no_stationed_spy", 404)
 
 
 @app.route("/api/espionage/recall-spy", methods=["POST"])
@@ -2121,10 +2188,10 @@ def api_espionage_recall_spy():
     body    = request.get_json(force=True)
     city_id = str(body.get("cityId", ""))
     if not city_id:
-        return jsonify({"error": "cityId required"}), 400
+        return _api_error("city_id_required", 400)
 
     if not _db:
-        return jsonify({"error": "Base de dados indisponível"}), 503
+        return _api_error("db_unavailable", 503)
     data     = _db.missions_load()
     missions = data.get("missions", [])
     now      = int(time.time())
@@ -2140,7 +2207,7 @@ def api_espionage_recall_spy():
             continue
         origin_id = str(m.get("originCityId") or "")
         if not origin_id:
-            return jsonify({"error": "Missão importada — sem espião real para chamar de volta"}), 400
+            return _api_error("imported_mission_no_recall", 400)
         missions[i]["state"]      = "RECALLED"
         missions[i]["recalledAt"] = now
         position = m.get("safehousePosition")
@@ -2158,7 +2225,7 @@ def api_espionage_recall_spy():
         changed = True
         break  # recall only the first active mission found
     if not changed:
-        return jsonify({"error": "Nenhum espião activo nessa cidade"}), 404
+        return _api_error("no_active_spy", 404)
     data["missions"] = missions
     _db.missions_save(data)
     return jsonify({"ok": True})
@@ -2193,7 +2260,8 @@ def api_logs():
     except (ValueError, TypeError):
         n = 200
     if not os.path.exists(BOT_LOG_PATH):
-        return jsonify({"lines": [], "note": "bot.log ainda não existe — aguarda o bot arrancar"})
+        return jsonify({"lines": [], "code": "log_not_ready",
+                        "note": "bot.log does not exist yet — wait for the bot to start"})
     try:
         # Read only the tail: the page polls every 5s and the whole file (up to ~1 MB) was
         # read and split each time. DEBUG lines are filtered out below, so take a generous

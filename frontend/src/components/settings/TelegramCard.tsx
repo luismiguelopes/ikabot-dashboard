@@ -3,6 +3,7 @@ import { pushToast } from '../ui/Toast'
 import { useT } from '../../i18n'
 import { Card } from '../ui/Card'
 import { CardTitle, SELECT_CLS } from './shared'
+import { apiErrorText } from '../../api'
 
 type ChannelResult = boolean | null
 const NOTIFY_LEVELS = ['activity', 'info', 'success', 'warning', 'error', 'critical'] as const
@@ -59,7 +60,7 @@ export function TelegramCard() {
           // only a bad webhook is "invalid webhook" — any other failure says what it was
           const body = await r.json().catch(() => ({}))
           if (body.error === 'invalid_discord_webhook') setStatus('invalid')
-          else { pushToast(body.error || t('transport_save_failed'), 'error'); setStatus('idle'); return }
+          else { pushToast(apiErrorText(body, t('transport_save_failed')), 'error'); setStatus('idle'); return }
         }
         setTimeout(() => setStatus('idle'), 4000)
       })

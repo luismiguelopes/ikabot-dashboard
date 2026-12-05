@@ -1,4 +1,5 @@
 import { pushToast } from './components/ui/Toast'
+import { translateKnown } from './i18n'
 
 // Default error text for failed user actions. Kept bilingual + inline (rather than in
 // i18n) so apiAction can run outside React without threading `t()` through every caller.
@@ -7,6 +8,21 @@ export function setApiLang(l: 'pt' | 'en') { _lang = l }
 
 const NETWORK = { pt: 'Erro de rede', en: 'Network error' }
 const FAILED = { pt: 'O pedido falhou', en: 'Request failed' }
+
+// The text for an API error answer, in the UI language: the dashboard API sends a stable
+// `code` (+ `params`) next to an English `error`; known codes are translated (apierr_<code>),
+// anything else shows the server's text, then the fallback.
+export function apiErrorText(body: unknown, fallback?: string): string {
+  const b = (body && typeof body === 'object' ? body : {}) as
+    { code?: unknown; params?: Record<string, string>; error?: unknown; note?: unknown }
+  if (typeof b.code === 'string') {
+    const known = translateKnown(`apierr_${b.code}`, b.params)
+    if (known !== undefined) return known
+  }
+  if (typeof b.error === 'string' && b.error) return b.error
+  if (typeof b.note === 'string' && b.note) return b.note
+  return fallback ?? FAILED[_lang]
+}
 
 export interface ApiOpts {
   errorMsg?: string      // overrides the default toast text on failure
@@ -29,7 +45,7 @@ export async function apiAction(
     try { body = await res.json() } catch { /* no/empty body */ }
     if (!res.ok) {
       if (!opts.silent)
-        pushToast(opts.errorMsg || (body?.error as string) || FAILED[_lang], 'error')
+        pushToast(opts.errorMsg || apiErrorText(body), 'error')
       return null
     }
     if (opts.successMsg) pushToast(opts.successMsg, 'ok')

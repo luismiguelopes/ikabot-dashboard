@@ -6,6 +6,7 @@ import { Card, CardHeader } from '../ui/Card'
 import { NumberField } from '../ui/NumberField'
 import { LABEL_CLS, SELECT_CLS } from './types'
 import type { OwnCity, ResourcesData } from '../../types'
+import { apiErrorText } from '../../api'
 
 const AMOUNT_CLS = 'border border-slate-200 rounded-lg px-2 py-1 text-sm text-right focus:outline-none focus:ring-2 focus:ring-indigo-400'
 
@@ -89,7 +90,7 @@ export function ManualTransportCard({ ownCities, resourcesData, onQueued }: {
         }),
       })
       const json = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(json.error ?? t('transport_save_failed'))
+      if (!res.ok) throw new Error(apiErrorText(json, t('transport_save_failed')))
       setFeedback({ ok: true, msg: `${origin.name} → ${dest.name}` })
       setAmounts([0, 0, 0, 0, 0])
       onQueued()

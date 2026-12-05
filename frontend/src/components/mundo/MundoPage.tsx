@@ -4,7 +4,7 @@ import { Card } from '../ui/Card'
 import { PageHeader } from '../ui/PageHeader'
 import { ConfirmModal } from '../ui/Modal'
 import { pushToast } from '../ui/Toast'
-import { apiAction } from '../../api'
+import { apiAction, apiErrorText } from '../../api'
 import { useLiveRefresh } from '../../hooks/useLiveRefresh'
 import { loadSpyDefaults, saveSpyDefaults } from '../settings/spyDefaults'
 import { InactivosTab } from './InactivosTab'
@@ -116,7 +116,7 @@ export function MundoPage({ onSelectIsland }: { onSelectIsland?: (preset: { resT
 
   const fetchScan = useCallback(() => {
     fetch('/api/world-scan')
-      .then(r => r.ok ? r.json() : r.json().then((e: { error: string }) => Promise.reject(e.error)))
+      .then(r => r.ok ? r.json() : r.json().then((e: unknown) => Promise.reject(apiErrorText(e))))
       .then((d: WorldScanData) => {
         setScanData(d)
         setError(null)          // a later success clears an earlier failure
