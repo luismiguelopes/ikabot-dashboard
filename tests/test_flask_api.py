@@ -1067,3 +1067,59 @@ def test_farm_list_counts_empty_returns_in_a_row(monkeypatch, tmp_path):
     got = {t["target_city_id"]: t for t in c.get("/api/farm").get_json()}
     assert got["100"]["empty_returns"] == 2
     assert got["200"]["empty_returns"] == 0
+
+
+# ── API error codes (#64) ────────────────────────────────────────────────────
+# The dashboard has its own UI language: fixed errors carry a stable `code` that the frontend
+# translates (apierr_<code> in i18n.tsx), with the English `error` as the fallback.
+
+def _frontend_error_texts():
+    import re
+    texts = {}
+    for name in ("i18n.tsx", "i18n_br.ts"):
+        with open(os.path.join(_ROOT, "frontend", "src", name), encoding="utf-8") as f:
+            for key, text in re.findall(r'apierr_(\w+):"((?:[^"\\]|\\.)*)"', f.read()):
+                texts.setdefault(key, []).append((name, text))
+    return texts
+
+
+def test_every_api_error_code_is_translated_in_the_dashboard():
+    import string
+    texts = _frontend_error_texts()
+    for code, english in flask_app._API_ERRORS.items():
+        found = texts.get(code, [])
+        assert len([n for n, _ in found if n == "i18n.tsx"]) == 2, code     # en + pt
+        wanted = {f for _, f, _, _ in string.Formatter().parse(english) if f}
+        for _, text in found:
+            assert {f for _, f, _, _ in string.Formatter().parse(text) if f} == wanted, code
+
+
+def test_no_fixed_error_text_bypasses_the_codes():
+    import re
+    with open(os.path.join(_ROOT, "ikabot_gui", "app.py"), encoding="utf-8") as f:
+        literals = re.findall(r'jsonify\(\{[^}]*"error": "([^"]*)"', f.read())
+    # these three were codes already, read as such by the dashboard
+    assert sorted(literals) == ["auth_required", "invalid_discord_webhook", "wrong_password"]
+
+
+def test_error_answer_carries_code_params_and_english_text(monkeypatch, tmp_path):
+    c = _client(monkeypatch, tmp_path)
+    r = c.post("/api/transport/queue/add", json={"originCityId": "1", "originCityName": "A",
+                                                  "destCityId": "1", "destCityName": "A"})
+    assert r.status_code == 400
+    assert r.get_json() == {"code": "same_origin_dest",
+                            "error": "Origin and destination must be different"}
+    r = c.post("/api/transport/queue/add", json={"originCityId": "1"})
+    body = r.get_json()
+    assert body["code"] == "missing_fields"
+    assert body["params"] == {"fields": "originCityName, destCityId, destCityName"}
+    assert body["error"] == "Missing fields: originCityName, destCityId, destCityName"
+
+
+def test_gone_queue_item_keeps_the_stale_flag_with_its_code(monkeypatch, tmp_path):
+    c = _client(monkeypatch, tmp_path)
+    items = _queue_with(c, "Academia", "Porto")
+    c.post("/api/building-queue/remove", json={"cityName": "Lisboa", "id": items[0]["id"]})
+    body = c.post("/api/building-queue/remove",
+                  json={"cityName": "Lisboa", "id": items[0]["id"]}).get_json()
+    assert body["code"] == "queue_item_gone" and body["stale"] is True

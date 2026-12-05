@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { pollInterval, clearPoll } from '../api'
+import { pollInterval, clearPoll, apiErrorText } from '../api'
 import { useT, useLang } from '../i18n'
 import { fmt, fmtDuration, fmtArrival } from '../utils'
 import { useLiveClock } from '../hooks/useLiveClock'
@@ -73,7 +73,7 @@ function MovementsTab() {
     fetch('/api/movements')
       .then(r => r.json())
       .then(d => {
-        if (!Array.isArray(d)) throw new Error((d && d.error) || 'Resposta inesperada')
+        if (!Array.isArray(d)) throw new Error(apiErrorText(d, 'unexpected response'))
         setMovements(d); setError(null)
       })
       .catch(e => setError(e.message))

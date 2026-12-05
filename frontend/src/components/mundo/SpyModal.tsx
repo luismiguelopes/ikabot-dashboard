@@ -4,6 +4,7 @@ import { Modal } from '../ui/Modal'
 import { loadSpyDefaults } from '../settings/spyDefaults'
 import type { WorldScanPlayer, OwnCity } from '../../types'
 import type { CitySpyCounts } from './types'
+import { apiErrorText } from '../../api'
 
 interface SpyModalProps {
   player: WorldScanPlayer
@@ -46,7 +47,7 @@ export function SpyModal({ player, ownCities, spyCounts, originCityId: defaultOr
         }),
       })
       const data = await res.json()
-      if (!res.ok) { setError(data.error || 'Erro desconhecido'); return }
+      if (!res.ok) { setError(apiErrorText(data)); return }
       onDispatched()
       onClose()
     } catch (e) {

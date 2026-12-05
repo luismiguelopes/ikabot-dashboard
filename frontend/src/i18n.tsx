@@ -509,6 +509,55 @@ const TRANSLATIONS: Record<string, Record<string, string>> = {
     dispatch_source_auto:'auto',
     dispatch_source_manual:'manual',
     dispatch_units_label:'units',
+    // API error codes (ikabot_gui/app.py _API_ERRORS, #64)
+    apierr_not_found:"Not found",
+    apierr_data_file_missing:"File {name} not found!",
+    apierr_costs_not_ready:"Building costs not collected yet. Wait for the bot's next cycle.",
+    apierr_world_scan_not_ready:"No world scan yet. Wait for the first weekly scan or force one.",
+    apierr_db_unavailable:"Database unavailable",
+    apierr_invalid_status:"Invalid status",
+    apierr_mark_not_saved:"The mark was not saved: {detail}",
+    apierr_text_required:"Write a note first",
+    apierr_note_not_saved:"The note was not saved: {detail}",
+    apierr_invalid_id:"Invalid id",
+    apierr_queue_item_gone:"That item is no longer in the queue — list refreshed",
+    apierr_invalid_index:"Invalid index",
+    apierr_index_out_of_range:"Index out of range",
+    apierr_invalid_target_level:"Invalid target level",
+    apierr_build_fields_required:"City, building and target level are required",
+    apierr_items_required:"Nothing to add",
+    apierr_invalid_active_hours:"Invalid active hours",
+    apierr_active_hours_order:"Active hours must go from an earlier hour to a later one, within the same day (e.g. 7 → 23).",
+    apierr_invalid_reorder_indices:"Invalid positions",
+    apierr_radius_not_integer:"The radius must be a whole number",
+    apierr_radius_out_of_range:"The radius must be between {min} and {max}",
+    apierr_missing_fields:"Missing fields: {fields}",
+    apierr_same_origin_dest:"Origin and destination must be different",
+    apierr_invalid_resources:"Invalid resources",
+    apierr_no_resource_selected:"Select at least one resource",
+    apierr_ships_required:"Number of ships required",
+    apierr_invalid_ship_type:"Invalid ship type",
+    apierr_launch_time_passed:"Launch time has already passed",
+    apierr_id_required:"id is required",
+    apierr_transport_not_found:"Transport not found",
+    apierr_dest_city_required:"Destination city required",
+    apierr_invalid_loadout:"Invalid loadout",
+    apierr_invalid_fleet_loadout:"Invalid fleet loadout",
+    apierr_target_id_required:"Target city is required",
+    apierr_raid_in_progress:"Troops are on their way to or back from this target — the farm relaunches by itself when they arrive.",
+    apierr_target_not_found:"Target not found",
+    apierr_units_empty:"Select at least one unit",
+    apierr_dispatching:"The bot is dispatching this attack — it can no longer be cancelled",
+    apierr_attack_not_found:"Attack not found",
+    apierr_invalid_mission_type:"Mission type must be army or fleet",
+    apierr_invalid_target_type:"Target type must be own or enemy",
+    apierr_city_id_required:"City is required",
+    apierr_imported_mission_no_spy:"Imported mission with no active spy — use the normal dispatch",
+    apierr_spies_gone:"This city's spies were captured or never left — send new spies",
+    apierr_no_stationed_spy:"No spy stationed in that city",
+    apierr_imported_mission_no_recall:"Imported mission — no real spy to recall",
+    apierr_no_active_spy:"No active spy in that city",
+    apierr_log_not_ready:"bot.log does not exist yet — wait for the bot to start",
   },
   pt: {
     nav_home:'Início', nav_cities:'Cidades', nav_buildings:'Edifícios',
@@ -1017,6 +1066,55 @@ const TRANSLATIONS: Record<string, Record<string, string>> = {
     dispatch_source_auto:'auto',
     dispatch_source_manual:'manual',
     dispatch_units_label:'unidades',
+    // API error codes (ikabot_gui/app.py _API_ERRORS, #64)
+    apierr_not_found:"Não encontrado",
+    apierr_data_file_missing:"Ficheiro {name} não encontrado!",
+    apierr_costs_not_ready:"building_costs.json não encontrado. Aguarda o próximo ciclo do bot.",
+    apierr_world_scan_not_ready:"world_scan.json não encontrado. Aguarda o primeiro scan semanal ou força um.",
+    apierr_db_unavailable:"Base de dados indisponível",
+    apierr_invalid_status:"Status inválido",
+    apierr_mark_not_saved:"A marca não ficou gravada: {detail}",
+    apierr_text_required:"Escreve uma nota primeiro",
+    apierr_note_not_saved:"A nota não ficou gravada: {detail}",
+    apierr_invalid_id:"id inválido",
+    apierr_queue_item_gone:"Esse item já não está na fila — lista actualizada",
+    apierr_invalid_index:"index inválido",
+    apierr_index_out_of_range:"index fora do intervalo",
+    apierr_invalid_target_level:"targetLevel inválido",
+    apierr_build_fields_required:"cityName, buildingName e targetLevel são obrigatórios",
+    apierr_items_required:"items obrigatório (lista não vazia)",
+    apierr_invalid_active_hours:"Horas activas inválidas",
+    apierr_active_hours_order:"As horas activas têm de ir de uma hora mais cedo para uma mais tarde, no mesmo dia (ex.: 7 → 23).",
+    apierr_invalid_reorder_indices:"índices inválidos",
+    apierr_radius_not_integer:"O raio tem de ser um número inteiro",
+    apierr_radius_out_of_range:"O raio tem de estar entre {min} e {max}",
+    apierr_missing_fields:"Campo obrigatório: {fields}",
+    apierr_same_origin_dest:"Origem e destino têm de ser diferentes",
+    apierr_invalid_resources:"resources inválidos",
+    apierr_no_resource_selected:"Selecciona pelo menos um recurso",
+    apierr_ships_required:"Número de navios obrigatório",
+    apierr_invalid_ship_type:"shipType inválido",
+    apierr_launch_time_passed:"Hora de lançamento já passou",
+    apierr_id_required:"id obrigatório",
+    apierr_transport_not_found:"Transporte não encontrado",
+    apierr_dest_city_required:"Cidade de destino obrigatória",
+    apierr_invalid_loadout:"loadout inválida",
+    apierr_invalid_fleet_loadout:"loadout de frota inválida",
+    apierr_target_id_required:"targetCityId obrigatório",
+    apierr_raid_in_progress:"Há tropas a caminho ou a regressar deste alvo — o farm relança sozinho quando chegarem.",
+    apierr_target_not_found:"Alvo não encontrado",
+    apierr_units_empty:"units não pode estar vazio",
+    apierr_dispatching:"O bot está a despachar este ataque — já não dá para cancelar",
+    apierr_attack_not_found:"Ataque não encontrado",
+    apierr_invalid_mission_type:"missionType deve ser 'army' ou 'fleet'",
+    apierr_invalid_target_type:"targetType deve ser 'own' ou 'enemy'",
+    apierr_city_id_required:"Cidade obrigatória",
+    apierr_imported_mission_no_spy:"Missão importada sem espião activo — usa o dispatch normal",
+    apierr_spies_gone:"Os espiões desta cidade foram capturados ou nunca partiram — envia espiões novos",
+    apierr_no_stationed_spy:"Nenhum espião estacionado nessa cidade",
+    apierr_imported_mission_no_recall:"Missão importada — sem espião real para chamar de volta",
+    apierr_no_active_spy:"Nenhum espião activo nessa cidade",
+    apierr_log_not_ready:"bot.log ainda não existe — aguarda o bot arrancar",
   },
 }
 
@@ -1041,15 +1139,24 @@ export function setUiLang(lang: string) { _uiLang = lang }
 // Thousands separator for fmt(): '.' in Brazilian Portuguese, a no-break space otherwise.
 export function thousandsSep(): string { return _uiLang === 'br' ? '.' : '\u00a0' }
 
+function format(str: string, params?: Record<string, string | number>): string {
+  if (!params) return str
+  return Object.entries(params).reduce(
+    (s, [k, v]) => s.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v)), str
+  )
+}
+
+// Outside React (api.ts): the text in the current UI language, or undefined if the key is unknown.
+export function translateKnown(key: string, params?: Record<string, string | number>): string | undefined {
+  const str = (TRANSLATIONS[_uiLang] || TRANSLATIONS.en)[key]
+  return str === undefined ? undefined : format(str, params)
+}
+
 export function useT() {
   const lang = useUiLang()
   // Stable per language, so `t` can sit in hook dependency arrays without re-running them.
   return useCallback((key: string, params?: Record<string, string | number>) => {
-    const str = (TRANSLATIONS[lang] || TRANSLATIONS.en)[key] ?? key
-    if (!params) return str
-    return Object.entries(params).reduce(
-      (s, [k, v]) => s.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v)), str
-    )
+    return format((TRANSLATIONS[lang] || TRANSLATIONS.en)[key] ?? key, params)
   }, [lang])
 }
 

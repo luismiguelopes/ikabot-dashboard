@@ -12,7 +12,7 @@ import { computeAlerts } from './alerts'
 import type { ExtraAlertSources } from './alerts'
 import { useLiveRefresh } from './hooks/useLiveRefresh'
 import { useLiveClock } from './hooks/useLiveClock'
-import { setApiLang, pollInterval, clearPoll, emitLive } from './api'
+import { setApiLang, pollInterval, clearPoll, emitLive, apiErrorText } from './api'
 import type { LiveTopic } from './api'
 import { useNotifications, loadBrowserNotifEnabled } from './hooks/useNotifications'
 import { HomePage } from './components/HomePage'
@@ -193,7 +193,7 @@ export default function App() {
     fetch('/api/data')
       .then(r => r.json())
       .then((d: ApiData & { error?: string }) => {
-        if (d?.error) setError(d.error)
+        if (d?.error) setError(apiErrorText(d))
         // only a body with the parts every page reads (P13.56): anything else would reach
         // the Home page and blank it on `statusSummary.resources`
         else if (!d || typeof d.statusSummary !== 'object' || !d.statusSummary?.resources

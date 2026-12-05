@@ -3,6 +3,7 @@ import { useT } from '../../i18n'
 import { Modal } from '../ui/Modal'
 import { useLiveClock } from '../../hooks/useLiveClock'
 import type { WorldScanPlayer, OwnCity } from '../../types'
+import { apiErrorText } from '../../api'
 
 interface MilitaryUnit { name: string; amount: number }
 interface CityMilitary { cityId: string; troops: Record<string, MilitaryUnit>; fleet: Record<string, MilitaryUnit> }
@@ -62,7 +63,7 @@ export function AttackModal({ player, ownCities, defaultOriginCityId, onClose, o
         }),
       })
       const data = await res.json()
-      if (!res.ok) { setError(data.error || t('transport_save_failed')); return }
+      if (!res.ok) { setError(apiErrorText(data, t('transport_save_failed'))); return }
       onQueued(player.playerName, data?.item?.dispatchAfter)
       onClose()
     } catch (e) {
