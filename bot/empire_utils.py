@@ -409,6 +409,19 @@ _LM = {
         "en": "[supervisor] worker empireFunction respawned (pid={pid})",
         "pt": "[supervisor] worker empireFunction relançado (pid={pid})",
     },
+    # ── login world (bot_launcher) ──
+    "launcher_logged_in_world": {
+        "en": "[login] Logged in to world {world} (server {server})",
+        "pt": "[login] Sessão iniciada no mundo {world} (servidor {server})",
+    },
+    "launcher_world_mismatch": {
+        "en": "[login] IKABOT_WORLD is '{expected}' but the login landed on world '{actual}'. Set IKABOT_WORLD to the world name shown in the lobby.",
+        "pt": "[login] IKABOT_WORLD é '{expected}' mas o login entrou no mundo '{actual}'. Define IKABOT_WORLD com o nome do mundo que aparece no lobby.",
+    },
+    "launcher_world_not_found": {
+        "en": "[login] World '{world}' (IKABOT_WORLD) is not among this account's worlds: {available}",
+        "pt": "[login] O mundo '{world}' (IKABOT_WORLD) não está entre os mundos desta conta: {available}",
+    },
     # ── subsystems, config, downtime (empire_utils) ──
     "subsystem_failed": {
         "en": "[{subsystem}] failed",
