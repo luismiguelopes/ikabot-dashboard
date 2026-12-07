@@ -52,5 +52,6 @@ export interface FarmTarget {
   loot_returns:    number
   empty_returns:   number          // latest returns in a row that came home with nothing
   port_blocked_by: string | null   // foreign player whose fleet holds the port
+  player_active_since: number | null  // paused: the owner is active again (comes back by itself)
   queue_pos?:      number          // order the bot works the targets in; enabled targets only
 }

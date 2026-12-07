@@ -1313,7 +1313,8 @@ def api_farm_list():
     if not _db:
         return jsonify([])
     try:
-        return jsonify(_farm_port_blocked(_farm_empty_returns(_farm_queue_positions(_db.farm_list()))))
+        return jsonify(_farm_player_active(_farm_port_blocked(_farm_empty_returns(
+            _farm_queue_positions(_db.farm_list())))))
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -1332,6 +1333,24 @@ def _farm_port_blocked(targets):
     for t in targets:
         e = blocked.get(str(t.get("target_city_id")))
         t["port_blocked_by"] = e.get("blocker") if isinstance(e, dict) else None
+    return targets
+
+
+def _farm_player_active(targets):
+    """Add `player_active_since`: when the farm paused the target because its owner is active
+    again (farm_player_active.json), or None. The farm switches it back on by itself once a
+    world scan reads the owner inactive again; the page says so."""
+    try:
+        with open(os.path.join(LOGS_DIR, "farm_player_active.json")) as f:
+            paused = json.load(f)
+        if not isinstance(paused, dict):
+            paused = {}
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        paused = {}
+    for t in targets:
+        e = paused.get(str(t.get("target_city_id")))
+        t["player_active_since"] = (e.get("since") if isinstance(e, dict) and not t.get("enabled")
+                                    else None)
     return targets
 
 

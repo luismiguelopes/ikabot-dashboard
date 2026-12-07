@@ -144,9 +144,17 @@ _NM = {
     },
     "farm_active": {
         "en": "🟢 <b>Target no longer inactive</b>\n{target} ({player}) is no longer inactive — "
-              "removed from the farm (attacking blind is no longer safe).",
+              "paused in the farm (attacking blind is no longer safe). It comes back by itself "
+              "when a world scan sees the player inactive again.",
         "pt": "🟢 <b>Alvo já não inactivo</b>\n{target} ({player}) deixou de estar inactivo — "
-              "desactivado do farm (já não é seguro atacar às cegas).",
+              "pausado no farm (já não é seguro atacar às cegas). Volta sozinho quando o world "
+              "scan o vir de novo inactivo.",
+    },
+    "farm_reactivated": {
+        "en": "🔁 <b>Target inactive again</b>\n{target} ({player}): the world scan sees the player "
+              "inactive again — back in the farm, starting with a full scout.",
+        "pt": "🔁 <b>Alvo de novo inactivo</b>\n{target} ({player}): o world scan vê o jogador de novo "
+              "inactivo — volta ao farm, a começar por um varrimento completo.",
     },
     "farm_waiting_reserve": {
         "en": "⛵ <b>Farm waiting for ships</b>\n{free} free ships, but {reserve} are kept for wine — "
@@ -708,6 +716,11 @@ def notify_farm_port_blocked(target_id: str, target_city: str, player: str, bloc
 def notify_farm_active(target_city: str, player: str) -> None:
     _send(_t("farm_active", target=_esc(target_city), player=_esc(player)),
           level="warning", category="farm")
+
+
+def notify_farm_reactivated(target_city: str, player: str) -> None:
+    _send(_t("farm_reactivated", target=_esc(target_city), player=_esc(player)),
+          level="info", category="farm")
 
 
 def notify_farm_waiting_reserve(free_raw: int, reserve: int, floor: int) -> None:

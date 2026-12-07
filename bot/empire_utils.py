@@ -1038,8 +1038,16 @@ _LM = {
     },
     # ── farm (farm_manager) ──
     "farm_player_active": {
-        "en": "[farm] {city}: player is no longer inactive — target disabled",
-        "pt": "[farm] {city}: jogador já não está inactivo — alvo desactivado",
+        "en": "[farm] {city}: player is no longer inactive — target paused until a world scan sees the player inactive again",
+        "pt": "[farm] {city}: jogador já não está inactivo — alvo pausado até o world scan o ver de novo inactivo",
+    },
+    "farm_player_inactive_again": {
+        "en": "[farm] {city}: the world scan sees the player inactive again — target back on (full scout first)",
+        "pt": "[farm] {city}: o world scan vê o jogador de novo inactivo — alvo reactivado (varrimento completo primeiro)",
+    },
+    "farm_player_active_write_failed": {
+        "en": "[farm] could not write farm_player_active.json",
+        "pt": "[farm] não foi possível gravar o farm_player_active.json",
     },
     "farm_player_vacation": {
         "en": "[farm] {city}: player in vacation mode — the game refuses attacks; target skipped for 24h",

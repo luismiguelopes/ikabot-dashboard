@@ -153,6 +153,7 @@ export const BR_OVERRIDES: Record<string, string> = {
   farm_add_combat_note: '{n} navio(s) de combate no porto — os alvos fixos pulam este alvo, a não ser que o limite "navios de combate" do alvo os permita; nesse caso bloqueiam primeiro.',
   farm_line_port_blocked: 'porto bloqueado por {p} — os alvos fixos não atacam',
   farm_line_paused_empty: 'pausado — {n} retorno(s) vazio(s) seguidos',
+  farm_line_paused_active: 'pausado — jogador ativo de novo; volta sozinho quando o world scan o vir inativo',
   farm_add_fleet_note: 'Barcos vistos no porto — os alvos fixos bloqueiam primeiro com a frota definida (Configurações dos alvos fixos) e só depois enviam as tropas.',
   attack_no_units: 'Selecione pelo menos uma unidade.',
   col_queue_pos: 'Posição na fila dos alvos fixos',

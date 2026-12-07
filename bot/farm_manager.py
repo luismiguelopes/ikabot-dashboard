@@ -453,6 +453,10 @@ def _confirm_inactive(session, t):
     holds the port — skip the target, see _foreign_port_blocker), False (active again →
     unsafe), or None (couldn't tell — caller decides: scout instead of attacking blind)."""
     tid = str(t["target_city_id"])
+    if tid in _paused_active:
+        # Paused earlier in this pass because its owner showed up active on another of their
+        # towns: the pass still holds the stale row, but there is nothing to ask the game.
+        return False
     now = time.time()
     hit = _inactive_memo.get(tid)
     if hit and now - hit[0] < _INACTIVE_MEMO_SECS:
@@ -487,17 +491,124 @@ def _confirm_inactive(session, t):
     return res
 
 
+# Targets paused because their owner is active again: {cityId: {player, since}}. The farm
+# switches them back on by itself once a world scan reads the owner as inactive again
+# (_reactivate_returned_targets); the dashboard reads it to say why a target is off.
+_PLAYER_ACTIVE_PATH = os.path.join(LOGS_DIR, "farm_player_active.json")
+_paused_active = set()   # tids paused in the current farm pass (cleared at the pass start)
+
+
+def _load_player_active():
+    try:
+        with open(_PLAYER_ACTIVE_PATH) as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return {}
+
+
+def _save_player_active(data):
+    try:
+        from empire_utils import atomic_write_json
+        atomic_write_json(_PLAYER_ACTIVE_PATH, data)
+    except Exception:
+        logger.warning(lm("farm_player_active_write_failed"), exc_info=True)
+
+
 def _disable_active_target(t):
-    """The owner is active again → the target is no longer farmable. Disable it + alert."""
-    nm = t.get("target_city_name", t["target_city_id"])
-    logger.warning(lm("farm_player_active", city=nm))
+    """The owner is active again → none of their towns is farmable. Pause this target and every
+    other idle target of the same player at once (one island view is enough to know: the
+    others would each cost another request to learn the same), and note them so the farm can
+    switch them back on when a world scan sees the owner inactive again. A sibling that is
+    mid-scout or mid-raid is left alone: its own pre-action check pauses it."""
+    tid = str(t["target_city_id"])
+    if tid in _paused_active:
+        return
+    player = t.get("target_player") or ""
+    from db_manager import farm_list, farm_update
+    group = [t]
+    if player:
+        try:
+            group += [x for x in farm_list()
+                      if x.get("target_player") == player and x.get("enabled")
+                      and x.get("state", "IDLE") == "IDLE"
+                      and str(x["target_city_id"]) != tid]
+        except Exception:
+            pass
+    now = int(time.time())
+    data = _load_player_active()
+    names = []
+    for x in group:
+        xid = str(x["target_city_id"])
+        nm = x.get("target_city_name", xid)
+        farm_update(x["target_city_id"], {"state": "IDLE", "enabled": 0, "next_action": "spy",
+                                          "swept_at": 0, "clean_sweeps": 0,
+                                          "respy_launched_at": 0})
+        _paused_active.add(xid)
+        data[xid] = {"player": player, "since": now}
+        logger.warning(lm("farm_player_active", city=nm))
+        names.append(nm)
+    _save_player_active(data)
     try:
         from telegram_notifier import notify_farm_active
-        notify_farm_active(nm, t.get("target_player", ""))
+        notify_farm_active(", ".join(names), player)
     except Exception:
         pass
-    from db_manager import farm_update
-    farm_update(t["target_city_id"], {"state": "IDLE", "enabled": 0, "next_action": "spy"})
+
+
+def _scan_inactive_seen():
+    """{cityId: seenAt} of the towns the world scan read as inactive. Only entries stamped with
+    the time their island was read count: the published scan carries older entries forward
+    for islands not (re)read yet, and those say nothing about now."""
+    try:
+        with open(os.path.join(LOGS_DIR, "world_scan.json")) as f:
+            players = json.load(f).get("players", [])
+    except (FileNotFoundError, json.JSONDecodeError, OSError, AttributeError):
+        return {}
+    return {str(p.get("cityId", "")): int(p.get("seenAt") or 0)
+            for p in players if p.get("state") == "inactive" and p.get("seenAt")}
+
+
+def _reactivate_returned_targets():
+    """Switch back on the targets paused for an active owner once the world scan has read the
+    owner inactive again AFTER the pause. They restart as a first contact (swept_at=0): a
+    full sweep before any raid, since the owner may have built up while they were back. A target
+    removed from the farm, or switched back on by hand, just leaves the list. No requests."""
+    data = _load_player_active()
+    if not data:
+        return
+    from db_manager import farm_list, farm_update
+    try:
+        targets = {str(x["target_city_id"]): x for x in farm_list()}
+    except Exception:
+        return
+    seen = _scan_inactive_seen()
+    now = int(time.time())
+    back = {}
+    for tid, e in list(data.items()):
+        t = targets.get(tid)
+        if t is None or t.get("enabled"):
+            data.pop(tid)
+            continue
+        since = int((e or {}).get("since", 0) or 0) if isinstance(e, dict) else 0
+        if seen.get(tid, 0) <= since:
+            continue
+        farm_update(t["target_city_id"], {"enabled": 1, "state": "IDLE", "next_action": "spy",
+                                          "swept_at": 0, "clean_sweeps": 0,
+                                          "next_run_at": now})
+        data.pop(tid)
+        _paused_active.discard(tid)
+        _inactive_memo.pop(tid, None)
+        nm = t.get("target_city_name", tid)
+        logger.info(lm("farm_player_inactive_again", city=nm))
+        back.setdefault(t.get("target_player") or "", []).append(nm)
+    _save_player_active(data)
+    for player, names in back.items():
+        try:
+            from telegram_notifier import notify_farm_reactivated
+            notify_farm_reactivated(", ".join(names), player)
+        except Exception:
+            pass
 
 
 _VACATION_SKIP_SECS = 24 * 3600
@@ -1285,6 +1396,8 @@ def process_farm_targets(session, in_active_hours=True):
     if is_paused():
         return
     cleanup_ghost_targets()   # prune dead rows (once/day); runs even with no enabled targets left
+    _paused_active.clear()
+    _reactivate_returned_targets()   # before the read: a target switched back on runs now
     targets = _enabled_targets()
     if not targets:
         return

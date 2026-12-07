@@ -421,6 +421,9 @@ def _scan_one_island(session, island_id, x, y, own_cities, resource_type=0):
             "islandId":   str(island_id), "islandName": island_data.get("name", ""),
             "islandX":    x, "islandY": y,
             "nearestOwnCity": nearest_name, "distance": round(nearest_dist, 1),
+            # when this island was really read: the published scan carries older entries
+            # forward for islands not (re)read yet (the farm only trusts a fresh read)
+            "seenAt":     int(time.time()),
             "scores": {
                 "building": sc.get("building_score_main", "0"),
                 "research": sc.get("research_score_main", "0"),
