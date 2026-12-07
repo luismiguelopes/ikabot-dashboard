@@ -65,6 +65,9 @@ export function TargetRow({
             // another player's fleet holds the port: the farm does nothing here
             if (f.port_blocked_by)
               return <span className="text-[10px] text-red-600 leading-tight max-w-[11rem]">{t('farm_line_port_blocked', { p: f.port_blocked_by })}</span>
+            // owner active again: paused, switched back on when the world scan sees them inactive
+            if (!f.enabled && f.player_active_since)
+              return <span className="text-[10px] text-amber-600 leading-tight max-w-[11rem]">{t('farm_line_paused_active')}</span>
             // a target switched off after waves that came home empty says so
             if (!f.enabled) return f.empty_returns
               ? <span className="text-[10px] text-red-600 leading-tight max-w-[11rem]">{t('farm_line_paused_empty', { n: f.empty_returns })}</span>
