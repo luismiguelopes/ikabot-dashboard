@@ -655,15 +655,59 @@ def _get_in_transit_to(city_name):
     return totals
 
 
+# Cargo that left our own cities since resources.json was written. The snapshot is only
+# refreshed by the full empire cycle, but the building queue, manual transports, the
+# consolidation and the wine balancer all ship from it within the same cycle: without this
+# ledger a later step saw stock that had already sailed (a city could be drained below its
+# buffer and its own queue reservation, or the dispatch was refused). In memory only: a
+# restart starts with a fresh empire cycle anyway.
+_shipments = []   # [(at, origin_city_id, [wood, wine, marble, glass, sulfur]), ...]
+
+
+def _record_shipment(origin_city_id, send_list, at=None):
+    """Note cargo that left origin_city_id (called after a successful dispatch)."""
+    if sum(int(v or 0) for v in send_list) <= 0:
+        return
+    _shipments.append((time.time() if at is None else at, str(origin_city_id),
+                       [int(v or 0) for v in send_list]))
+
+
+def _apply_shipments(resources, snapshot_at, own_cities):
+    """Subtract the cargo shipped after snapshot_at from each origin's stock, in place.
+    Entries older than the snapshot are already reflected in it and are dropped."""
+    _shipments[:] = [s for s in _shipments if s[0] > snapshot_at]
+    if not _shipments:
+        return resources
+    id_to_name = {str(c.get("cityId")): c.get("name", "") for c in own_cities or []}
+    for _at, city_id, send_list in _shipments:
+        city = resources.get(id_to_name.get(city_id, ""))
+        if not isinstance(city, dict):
+            continue
+        for i, key in enumerate(_RESOURCES_ENG):
+            if send_list[i] and key in city:
+                city[key] = max(0, int(city.get(key, 0) or 0) - send_list[i])
+    return resources
+
+
 def _load_resources_json():
+    """resources.json, minus what our own transports shipped since it was written."""
     path = os.path.join(LOGS_DIR, "resources.json")
     if not os.path.exists(path):
         return {}
     try:
+        snapshot_at = os.path.getmtime(path)
         with open(path) as f:
-            return json.load(f)
+            resources = json.load(f)
     except Exception:
         return {}
+    if _shipments:
+        try:
+            with open(os.path.join(LOGS_DIR, "own_cities.json")) as f:
+                own_cities = json.load(f)
+        except Exception:
+            own_cities = []
+        _apply_shipments(resources, snapshot_at, own_cities)
+    return resources
 
 
 def _load_empire_json():
@@ -760,9 +804,12 @@ def _dispatch_transport(session, origin_city_id, dest_city_id, island_id, ships,
 
     resp = session.post(params=data)
     try:
-        return json.loads(resp, strict=False)[3][1][0]["type"] == 10
+        ok = json.loads(resp, strict=False)[3][1][0]["type"] == 10
     except Exception:
         return False
+    if ok:
+        _record_shipment(origin_city_id, send_list)
+    return ok
 
 
 def _build_send_list(surplus, remaining, ship_cap, ships_available):
