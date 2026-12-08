@@ -35,7 +35,7 @@ _OK = json.dumps([["provideFeedback", [{"type": 10, "text": "ok"}]]])
 
 
 def _run(monkeypatch, tmp_path, resources, offers, settings, gold=1_000_000, ships=100,
-         reserve_all=False, answer=_OK, gold_after=None):
+         reserve_all=False, answer=_OK, gold_after=None, problem=None):
     import queue_processor as qp
     import farm_manager as fm
     import empire_utils
@@ -43,13 +43,16 @@ def _run(monkeypatch, tmp_path, resources, offers, settings, gold=1_000_000, shi
     import ikabot.helpers.pedirInfo as pedir
 
     calls = []
+    max_prices = []
     # Fake the market/buyResources modules: importing the real ones pulls `requests`
     # (via botComm), absent from the test venv. process_wine_buyer imports these at
     # call time, so injecting them into sys.modules is enough.
     market = types.ModuleType("ikabot.helpers.market")
     market.getCommercialCities = lambda s: [{"id": 1, "name": "C1", "pos": 0, "rango": 5}]
     golds = [gold]
+    gold_reads = []
     def fake_gold(s, c):
+        gold_reads.append(1)
         g = golds[0]
         if gold_after is not None:
             golds[0] = gold_after          # later reads see the post-purchase balance
@@ -57,9 +60,14 @@ def _run(monkeypatch, tmp_path, resources, offers, settings, gold=1_000_000, shi
     market.getGold = fake_gold
     buyres = types.ModuleType("ikabot.function.buyResources")
     buyres.getOffers = lambda s, c: list(offers)
-    def fake_buy(session, city, offer, amt, ships_av, cap):
+    def fake_buy(session, city, offer, amt, ships_av, cap, max_price=None):
+        # Same contract as the stock buy() of ikabot 7.8: (price, None) or (None, why).
         calls.append((offer["precio"], amt))
-        session.post(params={})          # the stock buy() ends with a POST and drops its answer
+        max_prices.append(max_price)
+        if problem is not None:
+            return None, problem
+        session.post(params={})
+        return offer["precio"], None
     buyres.buy = fake_buy
     monkeypatch.setitem(sys.modules, "ikabot.helpers.market", market)
     monkeypatch.setitem(sys.modules, "ikabot.function.buyResources", buyres)
@@ -87,6 +95,7 @@ def _run(monkeypatch, tmp_path, resources, offers, settings, gold=1_000_000, shi
 
     tm.process_wine_buyer(session=_Session(answer), in_active_hours=True)
     status = json.loads((tmp_path / "status.json").read_text())
+    _run.max_prices, _run.gold_reads = max_prices, len(gold_reads)
     return calls, status
 
 
@@ -213,6 +222,27 @@ def test_unreadable_answer_is_settled_by_the_gold(monkeypatch, tmp_path):
     calls, status = _run(monkeypatch, tmp_path, resources, offers, {"dryRun": False},
                          answer="<html>", gold=1_000_000, gold_after=1_000_000)
     assert status["bought"] == 0 and status["failedBuys"] == 1
+
+
+def test_buy_is_capped_at_the_price_it_was_planned_at(monkeypatch, tmp_path):
+    resources = {"A": _city(300, 0)}
+    offers = [_offer("Seller", "A", 50000, 8)]
+    _run(monkeypatch, tmp_path, resources, offers, {"dryRun": False})
+    assert _run.max_prices == [8]                    # a raised price is not paid
+
+
+def test_the_reason_buy_gives_is_logged_and_nothing_is_counted(monkeypatch, tmp_path):
+    resources = {"A": _city(300, 0)}
+    offers = [_offer("Seller", "A", 50000, 8)]
+    why = "the offer of A now costs 9 gold, above max_price 8"
+    warnings = []
+    monkeypatch.setattr(tm.logger, "warning", lambda msg, *a, **k: warnings.append(msg))
+    calls, status = _run(monkeypatch, tmp_path, resources, offers, {"dryRun": False},
+                         problem=why)
+    assert len(calls) == 1
+    assert status["bought"] == 0 and status["spent"] == 0 and status["failedBuys"] == 1
+    assert any(why in m for m in warnings)
+    assert _run.gold_reads == 1                      # only the budget read: no confirmation read
 
 
 # ── P13.48: a preview never wipes the last real purchase ────────────────────────

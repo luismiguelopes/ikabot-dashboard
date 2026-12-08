@@ -1017,12 +1017,23 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
                 first = False
                 recorder = _RecordingSession(session)
                 try:
-                    buy(recorder, city, offer, amt, ships, ship_cap)
+                    # max_price=price: the budget was planned at this price, so if the seller
+                    # has raised it since the offers were read, buy nothing.
+                    result = buy(recorder, city, offer, amt, ships, ship_cap, max_price=price)
                 except Exception:
                     logger.error(lm("wine_buy_refused"), exc_info=True)
                     continue
-                # buy() returns nothing: "bought", the status and the alert used to count the
-                # purchase even when the offer had gone. Only count what the game confirms.
+                # buy() returns (price paid, None) or (None, why nothing was bought). Its
+                # reason is the real one (offer gone, price raised, game refusal): log it as is.
+                problem = result[1] if isinstance(result, tuple) and len(result) == 2 else None
+                if problem:
+                    failed += 1
+                    logger.warning(lm("wine_buy_unconfirmed", amount=int(amt), price=int(price),
+                                      seller=offer["jugadorAComprar"],
+                                      seller_city=offer["ciudadDestino"], reason=problem))
+                    continue
+                # No problem only means no refusal was read: count the purchase only when the
+                # game's feedback or the gold confirms it.
                 ok, why, gold_now = _purchase_went_through(
                     recorder, lambda: getGold(session, city)[0], gold_now, cost)
                 if not ok:
