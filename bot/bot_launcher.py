@@ -75,6 +75,122 @@ def _apply_surgical_patches():
             traceback.print_exc()
 
 
+def _has_saved_session(email):
+    """True if ikabot has a saved session file for THIS email. With a saved session the
+    login reuses the cookies and never asks for the password. Only this email's file
+    counts: a session saved for another account must not make us drop the password."""
+    email = str(email or "").strip()
+    if not email:
+        return False
+    try:
+        from ikabot.helpers.sessionStorage import find_user_file_for_email
+    except Exception:
+        find_user_file_for_email = None
+    if find_user_file_for_email is not None:
+        return bool(find_user_file_for_email(email)[0])
+    # Older ikabot without sessionStorage: same match rule (the file's "email" field,
+    # else the file name), restricted to this email.
+    import json
+    users_dir = os.path.expanduser("~/.ikabot/users")
+    if not os.path.isdir(users_dir):
+        return False
+    for name in os.listdir(users_dir):
+        if not name.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(users_dir, name), encoding="utf-8") as fh:
+                stored = json.load(fh).get("email")
+        except Exception:
+            stored = None
+        if str(stored or name[: -len(".json")]).strip().lower() == email.lower():
+            return True
+    return False
+
+
+def _parse_world(value):
+    """IKABOT_WORLD -> (number, name). A positive integer is the position in ikabot's
+    "With which account do you want to log in?" list; any other non-empty text is a
+    world name (e.g. "Alpha"), matched without case. Unset, empty or "0" -> (None, None)."""
+    value = str(value or "").strip()
+    if not value:
+        return None, None
+    if value.isdigit():
+        return (int(value), None) if int(value) >= 1 else (None, None)
+    return None, value
+
+
+def _queue_world_choice(queue, world, has_saved_session):
+    """Answer the world prompt for lobbies with several worlds when IKABOT_WORLD is a
+    number (1-based, as listed by ikabot).
+
+    The queue holds [email, password]. With a saved session the password is never
+    popped, so it would be read as the world number and crash the login
+    (TypeError: str - int). Drop it in that case, then queue the world number.
+    Does nothing when IKABOT_WORLD is unset, "0" or a world name (a name is answered
+    by _world_name_reader instead).
+    """
+    number, _ = _parse_world(world)
+    if number is None:
+        return queue
+    if has_saved_session and len(queue) >= 2:
+        queue.pop(1)
+    queue.append(number)
+    return queue
+
+
+def _lobby_worlds(accounts, servers):
+    """World names in the order ikabot lists them at the world prompt (unblocked
+    accounts, each mapped to its server's name through accountGroup)."""
+    names = []
+    for account in [a for a in (accounts or []) if a.get("blocked") is False]:
+        match = [srv.get("name") for srv in (servers or [])
+                 if srv.get("accountGroup") == account.get("accountGroup")]
+        names.append(str(match[0]) if match else "")
+    return names
+
+
+def _world_index(worlds, name):
+    """1-based position of `name` in `worlds` (case-insensitive), or None."""
+    wanted = str(name).strip().lower()
+    for i, world in enumerate(worlds, start=1):
+        if world.strip().lower() == wanted:
+            return i
+    return None
+
+
+def _world_name_reader(original_read, name):
+    """Wrap ikabot's read() for the duration of Session() so the world prompt
+    (read(min=1, max=N), no other argument) is answered with the position of the world
+    called `name`. The accounts and servers come from the caller's locals (the stock
+    login), so the answer follows the lobby's own order. Any other read() goes to the
+    original. Exits with a clear message if the world is not in the list."""
+    def _read(*args, **kwargs):
+        if args or set(kwargs) != {"min", "max"} or kwargs.get("min") != 1:
+            return original_read(*args, **kwargs)
+        from empire_utils import lm
+        caller = sys._getframe(1).f_locals
+        worlds = _lobby_worlds(caller.get("accounts"), caller.get("servers"))
+        index = _world_index(worlds, name)
+        if index is None or index > kwargs["max"]:
+            sys.exit(lm("launcher_world_not_found", world=name,
+                        available=", ".join(w for w in worlds if w) or "?"))
+        return index
+    return _read
+
+
+def _world_mismatch(session, world):
+    """Error text if IKABOT_WORLD names a world and the session is logged in to another
+    one, else None. A number cannot be checked (it is only a list position)."""
+    _, name = _parse_world(world)
+    if name is None:
+        return None
+    actual = str(getattr(session, "word", "") or "").strip()
+    if actual.lower() == name.lower():
+        return None
+    from empire_utils import lm
+    return lm("launcher_world_mismatch", expected=name, actual=actual or "?")
+
+
 def _register_worker(session, process):
     """Best-effort: list the worker in the process table so it shows up in the menu,
     just like a menu-launched task. Never fatal."""
@@ -211,9 +327,38 @@ def _run():
         except ValueError:
             config.predetermined_input.append(arg)
 
+    # Multi-world lobbies: answer the world prompt from IKABOT_WORLD (see helpers). The
+    # saved-session check uses the email that actually logs in (argv or environment).
+    world = os.environ.get("IKABOT_WORLD")
+    _queue_world_choice(
+        config.predetermined_input,
+        world,
+        _has_saved_session(creds[0] if creds else ""),
+    )
+
     # Logs in; pops the email and (on a fresh login) the password from
-    # predetermined_input.
-    session = Session()
+    # predetermined_input. A world name is answered at the prompt by wrapping read().
+    import ikabot.web.session as session_module
+    original_read = session_module.read
+    _, world_name = _parse_world(world)
+    if world_name is not None:
+        session_module.read = _world_name_reader(original_read, world_name)
+    try:
+        session = Session()
+    finally:
+        session_module.read = original_read
+
+    # Make sure we are on the world IKABOT_WORLD asked for before anything runs.
+    from empire_utils import lm, logger
+    mismatch = _world_mismatch(session, world)
+    if mismatch:
+        logger.error(mismatch)
+        sys.exit(mismatch)
+    try:
+        logger.info(lm("launcher_logged_in_world", world=getattr(session, "word", "?"),
+                       server=getattr(session, "servidor", "?")))
+    except Exception:
+        pass
 
     # Drain any leftover predetermined_input before handing off. We only ever
     # supply email+password for login, so nothing legitimate remains afterwards.
