@@ -15,8 +15,8 @@ concurrency:
 env:
   # Upstream ikabot ref (tag or commit) the tests import from. Keep it in step with the
   # image pinned in docker-compose.yml when that image is promoted. The image tagged
-  # v7.7.3 is built from master 3ea1e0e; upstream has no v7.7.3 tag.
-  IKABOT_REF: 3ea1e0eebfb2e52b5f53ea8b5051df2a9a887579
+  # v7.8.0 is built from upstream tag v7.8.0 (d5d2a8d).
+  IKABOT_REF: d5d2a8de29bf7c19a9ec579c486fbd1cf007c430
 
 jobs:
   python:
