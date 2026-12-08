@@ -139,7 +139,7 @@ def building_pass_due(reason=None, data=None, now=None):
     """True if a queue-only wake should run the building pass:
       • the dashboard asked for it, or changed the queue since the last pass;
       • a tracked construction finished since the last pass (the next item can start);
-      • a transport for a queued city has arrived (the wake was for that);
+      • a transport for a city waiting to build has arrived (the wake was for that);
       • a city is waiting with nothing building and the retry interval has passed.
     A wake for a farm/spy ETA with none of the above no longer touches the cities.
     Never outside the active hours: the pass can't start or move anything then, it only opened
@@ -235,10 +235,14 @@ def _get_next_construction_eta(data=None):
 
 
 def _get_next_transport_eta(data=None):
-    """Return earliest arrival timestamp for own transports heading to cities with pending queue items, or None."""
+    """Earliest arrival of an own transport heading to a city WAITING to build (queued items
+    and nothing under construction), or None. A city that is already building cannot start
+    anything when resources arrive — its construction ETA wakes the pass. Counting those
+    arrivals made every consolidation freighter landing in a busy city run the whole pass
+    (one city view per queued city) for nothing."""
     if data is None:
         data = _load_queue()
-    pending_cities = {name for name, items in data.get("queues", {}).items() if items}
+    pending_cities = set(_waiting_cities(data))
     if not pending_cities:
         return None
     path = os.path.join(LOGS_DIR, "movements.json")
@@ -386,7 +390,11 @@ def smart_sleep(last_full_cycle_time, next_full_jitter, session=None, cycle_inte
         if wake_for_queue < next_full_at:
             reason = eta_kind
             eta_str = time.strftime('%H:%M:%S', time.localtime(eta))
-            logger.debug(lm("queue_sleep_until", eta=eta_str, mins=round(sleep_secs / 60)))
+            if eta_kind == "construction":
+                logger.debug(lm("queue_sleep_until", eta=eta_str, mins=round(sleep_secs / 60)))
+            else:
+                logger.debug(lm("sleep_until_event", kind=lm("sleep_kind_" + eta_kind),
+                                eta=eta_str, mins=round(sleep_secs / 60)))
     else:
         sleep_secs = max(60, next_full_at - time.time())
 

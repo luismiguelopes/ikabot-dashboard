@@ -366,3 +366,44 @@ def test_upgrade_fifth_timeout_in_a_row_drops_the_item(monkeypatch):
     data = _run_step(monkeypatch, item, _Session([_city()]))
     assert item["failedAttempts"] == 5
     assert data["queues"]["Capital"] == []
+
+
+# ── Transport wake-ups only for cities waiting to build ───────────────────────
+
+def _movements(tmp_path, monkeypatch, *arrivals):
+    import json, time
+    now = time.time()
+    moves = [{"isOwn": True, "direction": "->", "destination": f"{city} (50:50)",
+              "arrivalTime": now + secs} for city, secs in arrivals]
+    (tmp_path / "movements.json").write_text(json.dumps(moves))
+    monkeypatch.setattr(queue_processor, "LOGS_DIR", str(tmp_path))
+    return now
+
+
+def test_arrival_at_a_busy_city_does_not_wake_the_building_pass(tmp_path, monkeypatch):
+    """A consolidation freighter landing in a city that is already building used to wake the
+    whole pass (one city view per queued city) every time a load arrived."""
+    _movements(tmp_path, monkeypatch, ("Hub", 600), ("Hub", 1200))
+    data = {"queues": {"Hub": [{"building": "Warehouse", "targetLevel": 33}]},
+            "inProgress": {"Hub": {"building": "Warehouse", "eta": 9e12}}}
+    assert queue_processor._get_next_transport_eta(data) is None
+
+
+def test_arrival_at_a_waiting_city_still_wakes_it(tmp_path, monkeypatch):
+    now = _movements(tmp_path, monkeypatch, ("Hub", 600), ("Dryport", 900), ("Dryport", 300))
+    data = {"queues": {"Hub": [{"building": "Warehouse", "targetLevel": 33}],
+                       "Dryport": [{"building": "Port", "targetLevel": 10}]},
+            "inProgress": {"Hub": {"building": "Warehouse", "eta": 9e12}}}
+    assert queue_processor._get_next_transport_eta(data) == now + 300
+
+
+def test_arrival_at_a_city_without_queue_is_ignored(tmp_path, monkeypatch):
+    _movements(tmp_path, monkeypatch, ("Homeport", 300))
+    data = {"queues": {"Homeport": []}, "inProgress": {}}
+    assert queue_processor._get_next_transport_eta(data) is None
+
+
+def test_every_wake_kind_has_a_log_label():
+    import empire_utils as eu
+    for kind in ("transport", "spy", "farm"):
+        assert "sleep_kind_" + kind in eu._LM

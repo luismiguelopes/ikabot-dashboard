@@ -388,6 +388,22 @@ _LM = {
         "en": "[build] outside active hours ({start}h–{end}h), skipping actions.",
         "pt": "[build] fora das horas activas ({start}h–{end}h), a saltar acções.",
     },
+    "sleep_until_event": {
+        "en": "[sleep] Next event ({kind}): {eta}. Sleeping {mins} min.",
+        "pt": "[sleep] Próximo evento ({kind}): {eta}. A dormir {mins} min.",
+    },
+    "sleep_kind_transport": {
+        "en": "transport arriving at a city waiting to build",
+        "pt": "transporte a chegar a cidade à espera de construir",
+    },
+    "sleep_kind_spy": {
+        "en": "spy",
+        "pt": "espião",
+    },
+    "sleep_kind_farm": {
+        "en": "farm",
+        "pt": "farm",
+    },
     "queue_sleep_until_hours": {
         "en": "[sleep] Outside active hours. Sleeping {mins} min until {start}h.",
         "pt": "[sleep] Fora das horas activas. A dormir {mins} min até às {start}h.",
