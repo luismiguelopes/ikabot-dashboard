@@ -101,7 +101,7 @@ Duration variables accept `Nd` (days), `Nh` (hours), `Nm` (minutes), `Ns` (secon
 |---|---|---|
 | `IKABOT_EMAIL` | — | Ikariam account email |
 | `IKABOT_PASSWORD` | — | Ikariam account password |
-| `IKABOT_WORLD` | *(unset)* | Only for accounts with more than one world in the lobby. The world to log in to: its name as shown in the lobby (e.g. `Alpha`, case-insensitive), or its number in ikabot's "With which account do you want to log in?" list. With a name, the bot stops with a clear error if the login lands on another world. Unset = ikabot asks at the prompt |
+| `IKABOT_WORLD` | *(unset)* | Only for accounts with more than one world in the lobby. The world to log in to: its name as shown in the lobby (e.g. `Alpha`, case-insensitive), or its number in ikabot's "With which account do you want to log in?" list. With a name, the bot stops with a clear error if the login lands on another world, and when the name is used by more than one world it asks for the number. Unset on an account with more than one world = the bot stops and lists the worlds to choose from. After any of these errors it waits an hour before exiting, so the restart policy does not log in again in a loop |
 | `DASHBOARD_PASSWORD` | *(unset)* | If set, the dashboard requires this password to log in (protects every `/api/*` action route). Unset = open dashboard. |
 | `BOT_OFFLINE_SECS` | `1800` | Single source for "bot offline": healthcheck, autoheal, Telegram watchdog and the sidebar badge |
 | `EMPIRE_UPDATE_INTERVAL` | `1h` | Interval between full empire data cycles (within active scan hours) |

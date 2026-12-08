@@ -418,6 +418,18 @@ _LM = {
         "en": "[login] IKABOT_WORLD is '{expected}' but the login landed on world '{actual}'. Set IKABOT_WORLD to the world name shown in the lobby.",
         "pt": "[login] IKABOT_WORLD é '{expected}' mas o login entrou no mundo '{actual}'. Define IKABOT_WORLD com o nome do mundo que aparece no lobby.",
     },
+    "launcher_world_not_set": {
+        "en": "[login] This account has more than one world and IKABOT_WORLD is not set. Set it to the world's number or name: {available}",
+        "pt": "[login] Esta conta tem mais do que um mundo e o IKABOT_WORLD não está definido. Define-o com o número ou o nome do mundo: {available}",
+    },
+    "launcher_world_ambiguous": {
+        "en": "[login] More than one world is called '{world}' (IKABOT_WORLD): {matches}. Set IKABOT_WORLD to the number instead.",
+        "pt": "[login] Há mais do que um mundo chamado '{world}' (IKABOT_WORLD): {matches}. Define o IKABOT_WORLD com o número.",
+    },
+    "launcher_config_error_wait": {
+        "en": "[login] Waiting {mins} min before exiting, so the container does not log in again in a loop. Fix IKABOT_WORLD and restart it.",
+        "pt": "[login] A esperar {mins} min antes de sair, para o container não voltar a fazer login em ciclo. Corrige o IKABOT_WORLD e reinicia-o.",
+    },
     "launcher_world_not_found": {
         "en": "[login] World '{world}' (IKABOT_WORLD) is not among this account's worlds: {available}",
         "pt": "[login] O mundo '{world}' (IKABOT_WORLD) não está entre os mundos desta conta: {available}",

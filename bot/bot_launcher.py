@@ -127,7 +127,7 @@ def _queue_world_choice(queue, world, has_saved_session):
     popped, so it would be read as the world number and crash the login
     (TypeError: str - int). Drop it in that case, then queue the world number.
     Does nothing when IKABOT_WORLD is unset, "0" or a world name (a name is answered
-    by _world_name_reader instead).
+    by _world_reader instead).
     """
     number, _ = _parse_world(world)
     if number is None:
@@ -139,42 +139,84 @@ def _queue_world_choice(queue, world, has_saved_session):
 
 
 def _lobby_worlds(accounts, servers):
-    """World names in the order ikabot lists them at the world prompt (unblocked
-    accounts, each mapped to its server's name through accountGroup)."""
-    names = []
+    """(name, language) of each world in the order ikabot lists them at the world
+    prompt (unblocked accounts, each mapped to its server through accountGroup)."""
+    worlds = []
     for account in [a for a in (accounts or []) if a.get("blocked") is False]:
-        match = [srv.get("name") for srv in (servers or [])
+        match = [(srv.get("name"), srv.get("language")) for srv in (servers or [])
                  if srv.get("accountGroup") == account.get("accountGroup")]
-        names.append(str(match[0]) if match else "")
-    return names
+        name, language = match[0] if match else ("", "")
+        worlds.append((str(name or ""), str(language or "")))
+    return worlds
 
 
-def _world_index(worlds, name):
-    """1-based position of `name` in `worlds` (case-insensitive), or None."""
+def _world_positions(worlds, name):
+    """1-based positions of the worlds called `name` (case-insensitive). The same world
+    name exists in several communities, so there can be more than one."""
     wanted = str(name).strip().lower()
-    for i, world in enumerate(worlds, start=1):
-        if world.strip().lower() == wanted:
-            return i
-    return None
+    return [i for i, (world, _) in enumerate(worlds, start=1)
+            if world.strip().lower() == wanted]
 
 
-def _world_name_reader(original_read, name):
-    """Wrap ikabot's read() for the duration of Session() so the world prompt
-    (read(min=1, max=N), no other argument) is answered with the position of the world
-    called `name`. The accounts and servers come from the caller's locals (the stock
-    login), so the answer follows the lobby's own order. Any other read() goes to the
-    original. Exits with a clear message if the world is not in the list."""
+def _world_choices(worlds, positions=None):
+    """"1 = Alpha (pt), 2 = Gamma (br)": what to put in IKABOT_WORLD, for the error texts."""
+    picked = positions or range(1, len(worlds) + 1)
+    return ", ".join(
+        "{} = {}{}".format(i, worlds[i - 1][0] or "?",
+                           " ({})".format(worlds[i - 1][1]) if worlds[i - 1][1] else "")
+        for i in picked) or "?"
+
+
+# A wrong IKABOT_WORLD is not fixed by trying again. Exiting at once lets Docker's
+# restart policy log in again within a minute, forever; waiting first keeps it to a
+# handful of logins an hour (the autoheal sidecar may restart the container earlier,
+# once the heartbeat goes stale).
+_CONFIG_ERROR_WAIT = 3600
+
+
+def _stop_on_config_error(message):
+    """Log a world configuration error, wait, then exit (never returns)."""
+    from empire_utils import lm, logger
+    logger.error(message)
+    logger.error(lm("launcher_config_error_wait", mins=_CONFIG_ERROR_WAIT // 60))
+    time.sleep(_CONFIG_ERROR_WAIT)
+    sys.exit(message)
+
+
+def _world_reader(original_read, world):
+    """Wrap ikabot's read() for the duration of Session() to answer the world prompt
+    (read(min=1, max=N), no other argument), which only appears on lobbies with more
+    than one world. Any other read() goes to the original.
+
+    - IKABOT_WORLD is a number: queued by _queue_world_choice; the original read pops it.
+    - IKABOT_WORLD is a name: answered with its position. The accounts and servers come
+      from the caller's locals (the stock login), so it follows the lobby's own order.
+      A name not in the list, or in it more than once, stops the bot.
+    - IKABOT_WORLD is unset: stops the bot with the list of worlds. Nobody can answer
+      the prompt in a container, and with a saved session the queued password would be
+      read as the world number (TypeError: str - int).
+    """
+    number, name = _parse_world(world)
+
     def _read(*args, **kwargs):
         if args or set(kwargs) != {"min", "max"} or kwargs.get("min") != 1:
+            return original_read(*args, **kwargs)
+        if number is not None:
             return original_read(*args, **kwargs)
         from empire_utils import lm
         caller = sys._getframe(1).f_locals
         worlds = _lobby_worlds(caller.get("accounts"), caller.get("servers"))
-        index = _world_index(worlds, name)
-        if index is None or index > kwargs["max"]:
-            sys.exit(lm("launcher_world_not_found", world=name,
-                        available=", ".join(w for w in worlds if w) or "?"))
-        return index
+        if name is None:
+            _stop_on_config_error(lm("launcher_world_not_set",
+                                     available=_world_choices(worlds)))
+        positions = [i for i in _world_positions(worlds, name) if i <= kwargs["max"]]
+        if not positions:
+            _stop_on_config_error(lm("launcher_world_not_found", world=name,
+                                     available=_world_choices(worlds)))
+        if len(positions) > 1:
+            _stop_on_config_error(lm("launcher_world_ambiguous", world=name,
+                                     matches=_world_choices(worlds, positions)))
+        return positions[0]
     return _read
 
 
@@ -337,12 +379,10 @@ def _run():
     )
 
     # Logs in; pops the email and (on a fresh login) the password from
-    # predetermined_input. A world name is answered at the prompt by wrapping read().
+    # predetermined_input. The world prompt is answered by wrapping read().
     import ikabot.web.session as session_module
     original_read = session_module.read
-    _, world_name = _parse_world(world)
-    if world_name is not None:
-        session_module.read = _world_name_reader(original_read, world_name)
+    session_module.read = _world_reader(original_read, world)
     try:
         session = Session()
     finally:
@@ -352,8 +392,7 @@ def _run():
     from empire_utils import lm, logger
     mismatch = _world_mismatch(session, world)
     if mismatch:
-        logger.error(mismatch)
-        sys.exit(mismatch)
+        _stop_on_config_error(mismatch)
     try:
         logger.info(lm("launcher_logged_in_world", world=getattr(session, "word", "?"),
                        server=getattr(session, "servidor", "?")))

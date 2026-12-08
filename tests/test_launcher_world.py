@@ -6,6 +6,8 @@ logs in, the queued password must not be read as the world number.
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bot_launcher as bl
 
@@ -87,20 +89,20 @@ ACCOUNTS = [
     {"name": "p3", "blocked": False, "accountGroup": "br_3"},
 ]
 SERVERS = [
-    {"accountGroup": "br_1", "name": "Alpha"},
-    {"accountGroup": "br_2", "name": "Beta"},
-    {"accountGroup": "br_3", "name": "Gamma"},
+    {"accountGroup": "br_1", "name": "Alpha", "language": "br"},
+    {"accountGroup": "br_2", "name": "Beta", "language": "br"},
+    {"accountGroup": "br_3", "name": "Gamma", "language": "br"},
 ]
 
 
 def test_lobby_worlds_skip_blocked_accounts():
-    assert bl._lobby_worlds(ACCOUNTS, SERVERS) == ["Alpha", "Gamma"]
+    assert bl._lobby_worlds(ACCOUNTS, SERVERS) == [("Alpha", "br"), ("Gamma", "br")]
 
 
-def test_world_index_is_case_insensitive():
+def test_world_positions_are_case_insensitive():
     worlds = bl._lobby_worlds(ACCOUNTS, SERVERS)
-    assert bl._world_index(worlds, "gamma") == 2
-    assert bl._world_index(worlds, "Beta") is None
+    assert bl._world_positions(worlds, "gamma") == [2]
+    assert bl._world_positions(worlds, "Beta") == []
 
 
 def _prompt(read_fn, accounts, servers, maximum):
@@ -108,9 +110,25 @@ def _prompt(read_fn, accounts, servers, maximum):
     return read_fn(min=1, max=maximum)
 
 
-def test_world_name_reader_answers_the_world_prompt():
+class _Stop(Exception):
+    pass
+
+
+@pytest.fixture
+def stops(monkeypatch):
+    """Record what _stop_on_config_error would log, without waiting or exiting."""
+    seen = []
+
+    def _stop(message):
+        seen.append(message)
+        raise _Stop(message)
+    monkeypatch.setattr(bl, "_stop_on_config_error", _stop)
+    return seen
+
+
+def test_world_reader_answers_the_world_prompt_by_name():
     calls = []
-    reader = bl._world_name_reader(lambda *a, **k: calls.append((a, k)) or "orig", "Gamma")
+    reader = bl._world_reader(lambda *a, **k: calls.append((a, k)) or "orig", "Gamma")
     assert _prompt(reader, ACCOUNTS, SERVERS, 2) == 2
     assert calls == []
     # Any other read() goes to the original.
@@ -118,12 +136,53 @@ def test_world_name_reader_answers_the_world_prompt():
     assert reader(min=1, max=3, digit=True) == "orig"
 
 
-def test_world_name_reader_exits_when_world_is_missing():
-    import pytest
-    reader = bl._world_name_reader(lambda *a, **k: None, "Delta")
-    with pytest.raises(SystemExit) as exc:
+def test_world_reader_leaves_a_number_to_the_queue():
+    reader = bl._world_reader(lambda *a, **k: "queued", "2")
+    assert _prompt(reader, ACCOUNTS, SERVERS, 2) == "queued"
+
+
+def test_world_reader_stops_when_world_is_missing(stops):
+    reader = bl._world_reader(lambda *a, **k: None, "Delta")
+    with pytest.raises(_Stop):
         _prompt(reader, ACCOUNTS, SERVERS, 2)
-    assert "Delta" in str(exc.value.code) and "Alpha, Gamma" in str(exc.value.code)
+    assert "Delta" in stops[0] and "1 = Alpha (br), 2 = Gamma (br)" in stops[0]
+
+
+@pytest.mark.parametrize("world", [None, "", "0"])
+def test_world_reader_stops_when_world_is_unset(stops, world):
+    """Multi-world lobby, no IKABOT_WORLD: with a saved session the original prompt
+    would read the queued password as the world number (TypeError), and in a container
+    nobody can answer it. The bot stops and lists the worlds instead."""
+    original = []
+    reader = bl._world_reader(lambda *a, **k: original.append(k), world)
+    with pytest.raises(_Stop):
+        _prompt(reader, ACCOUNTS, SERVERS, 2)
+    assert original == []
+    assert "IKABOT_WORLD" in stops[0] and "1 = Alpha (br), 2 = Gamma (br)" in stops[0]
+
+
+def test_world_reader_unset_still_passes_other_prompts(stops):
+    reader = bl._world_reader(lambda *a, **k: "orig", None)
+    assert reader(msg="Mail:") == "orig"
+    assert stops == []
+
+
+def test_world_reader_stops_on_a_name_used_in_two_communities(stops):
+    servers = [dict(SERVERS[0]), dict(SERVERS[1]), dict(SERVERS[2], name="Alpha", language="pt")]
+    reader = bl._world_reader(lambda *a, **k: None, "alpha")
+    with pytest.raises(_Stop):
+        _prompt(reader, ACCOUNTS, servers, 2)
+    assert "1 = Alpha (br), 2 = Alpha (pt)" in stops[0]
+
+
+def test_stop_on_config_error_waits_before_exiting(monkeypatch):
+    """Exiting at once would let the restart policy log in again within a minute."""
+    slept = []
+    monkeypatch.setattr(bl.time, "sleep", slept.append)
+    with pytest.raises(SystemExit) as exc:
+        bl._stop_on_config_error("bad world")
+    assert slept == [bl._CONFIG_ERROR_WAIT] and bl._CONFIG_ERROR_WAIT >= 1800
+    assert exc.value.code == "bad world"
 
 
 class _Session:
