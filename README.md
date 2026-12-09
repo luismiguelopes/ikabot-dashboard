@@ -162,6 +162,7 @@ docker compose up -d                          # start all containers
 docker compose logs -f ikabot                 # follow the bot log
 docker compose up -d --force-recreate ikabot  # apply changes to a bot module
 (cd frontend && npm run build)                # rebuild the dashboard, then refresh the browser
+docker compose up -d --build ikabot-gui       # rebuild the dashboard image (after a change to ikabot_gui/requirements.txt)
 docker compose down                           # stop everything
 ```
 

@@ -103,7 +103,10 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
 
   ikabot-gui:
-    image: python:3.12-slim
+    # Built locally from ikabot_gui/Dockerfile (Python + Flask), so the dashboard starts
+    # without installing anything. After a change to ikabot_gui/requirements.txt:
+    # docker compose up -d --build ikabot-gui
+    build: ./ikabot_gui
     container_name: ikabot-gui
     restart: unless-stopped
     environment:
@@ -125,8 +128,6 @@ services:
     working_dir: /gui
     ports:
       - "5001:5000"
-    command: >
-      bash -c "pip install 'flask==3.1.*' && python app.py"
 
 volumes:
   ikalogs_volume:
