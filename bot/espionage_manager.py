@@ -323,8 +323,8 @@ def _sync_active_spy_missions(active_entries, origin_city_id):
                 missions[match_idx]["arrivedAt"] = now
                 if not missions[match_idx].get("executeAfter"):
                     missions[match_idx]["executeAfter"] = now + random.randint(5, 15) * 60
-                logger.info("[espionage] sync: %s→WAITING_AT_CITY (%s)",
-                            m.get("targetCityName", "?"), m.get("targetPlayerName", "?"))
+                logger.info(lm("espionage_sync_waiting", city=m.get("targetCityName", "?"),
+                               player=m.get("targetPlayerName", "?")))
                 changed = True
             elif estate == "TRAVELING" and m.get("state") == "TRAVELING":
                 countdown = entry.get("countdown_secs")
@@ -703,7 +703,7 @@ def _dispatch_spy(session, origin_city_id, target_city_id, target_island_id,
                               types=feedback_types, reason=reason))
             return False, lm("espionage_err_dispatch_rejected", types=feedback_types, reason=reason)
     except Exception as e:
-        logger.error("[espionage] dispatch exception: %s", e)
+        logger.error(lm("espionage_dispatch_exception", error=e))
         return False, str(e)
 
     safehouse_pos = None
@@ -1120,7 +1120,7 @@ def _execute_spy_mission(session, origin_city_id, target_city_id, position,
                           mission=lm_int(mission_type), raw=resp[:300]))
         return False, "no_feedback"
     except Exception as e:
-        logger.error("[espionage] executeMission exception: %s", e)
+        logger.error(lm("espionage_execute_exception", error=e))
         return False, "exception"
 
 
@@ -1958,8 +1958,8 @@ def collect_garrison_results(session):
             _apply_agent_losses(missions[i], bad)
             missions[i]["garrisonResult"] = {"success": False, "error": _failed_report_error(bad),
                                              "reportId": bad.get("reportId")}
-            logger.info("[espionage] garrison %s → %s", m["targetCityName"],
-                        missions[i]["garrisonResult"]["error"])
+            logger.info(lm("espionage_garrison_failed", city=m["targetCityName"],
+                           error=missions[i]["garrisonResult"]["error"]))
             changed = True
             continue
         for rid in sorted(reports.keys(), key=lambda x: int(x), reverse=True)[:_REPORT_PAGE_SIZE * _REPORT_MAX_PAGES]:
