@@ -1,0 +1,2 @@
+# Dashboard (ikabot-gui) runtime dependencies, installed into its image at build time.
+flask==3.1.3
