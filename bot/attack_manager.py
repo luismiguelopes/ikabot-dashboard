@@ -416,7 +416,7 @@ def _send_army_plunder(session, origin_id, target_id, island_id, units, transpor
         resp = session.post(params=params)
         return _parse_attack_feedback(resp, function, ikabot_config)
     except Exception as e:
-        logger.error("[attack] %s exception: %s", function, e, exc_info=True)
+        logger.error(lm("attack_exception", function=function, error=e), exc_info=True)
         return False
 
 
@@ -507,7 +507,7 @@ def _send_fleet_blockade(session, origin_id, target_id, island_id, units):
         resp = session.post(params=params)
         return _parse_attack_feedback(resp, function, ikabot_config)
     except Exception as e:
-        logger.error("[attack] %s exception: %s", function, e, exc_info=True)
+        logger.error(lm("attack_exception", function=function, error=e), exc_info=True)
         return False
 
 
@@ -575,7 +575,7 @@ def _send_deploy(session, origin_id, target_id, island_id, units, transporters, 
         resp = session.post(params=params)
         return _parse_attack_feedback(resp, function, ikabot_config)
     except Exception as e:
-        logger.error("[attack] %s exception: %s", function, e, exc_info=True)
+        logger.error(lm("attack_exception", function=function, error=e), exc_info=True)
         return False
 
 

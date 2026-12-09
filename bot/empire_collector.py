@@ -370,7 +370,7 @@ def collect_city_data(session, ids, cities):
                                    attempts=3, delay=30, label="globalData {}".format(id))
             json_data = json.loads(raw, strict=False)[0][1]["headerData"]
         except Exception:
-            logger.error("city %s failed after 3 attempts — skipping", id, exc_info=True)
+            logger.error(lm("city_read_failed", city_id=id), exc_info=True)
             failed_ids.append(id)
             continue
 

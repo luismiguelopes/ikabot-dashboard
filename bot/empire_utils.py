@@ -1939,6 +1939,39 @@ _LM = {
         "en": "Garrison report not found after 2h",
         "pt": "Relatório garrison não encontrado após 2h",
     },
+    # ── Exception and diagnostic lines (P13.32: the last fixed-English log texts) ──
+    "city_read_failed": {
+        "en": "[empire] city {city_id} failed after 3 attempts — skipping",
+        "pt": "[empire] cidade {city_id} falhou após 3 tentativas — a saltar",
+    },
+    "attack_exception": {
+        "en": "[attack] {function} exception: {error}",
+        "pt": "[attack] excepção em {function}: {error}",
+    },
+    "retry_attempt": {
+        "en": "[retry] {label}: {error} — retrying in {delay}s ({n}/{total})",
+        "pt": "[retry] {label}: {error} — nova tentativa em {delay}s ({n}/{total})",
+    },
+    "queue_start_failed_diag": {
+        "en": "      -> [diag] pos={pos} level={level} canUpgrade={can_upgrade} isMaxLevel={is_max} isBusy={is_busy} building={building}",
+        "pt": "      -> [diag] pos={pos} nível={level} canUpgrade={can_upgrade} isMaxLevel={is_max} isBusy={is_busy} edifício={building}",
+    },
+    "espionage_sync_waiting": {
+        "en": "[espionage] sync: {city}→WAITING_AT_CITY ({player})",
+        "pt": "[espionage] sincronização: {city}→WAITING_AT_CITY ({player})",
+    },
+    "espionage_dispatch_exception": {
+        "en": "[espionage] dispatch exception: {error}",
+        "pt": "[espionage] excepção no envio: {error}",
+    },
+    "espionage_execute_exception": {
+        "en": "[espionage] executeMission exception: {error}",
+        "pt": "[espionage] excepção no executeMission: {error}",
+    },
+    "espionage_garrison_failed": {
+        "en": "[espionage] garrison {city} → {error}",
+        "pt": "[espionage] guarnição {city} → {error}",
+    },
 }
 
 
@@ -1972,8 +2005,8 @@ def with_retry(fn, attempts=3, delay=30, label="", retryable=None):
                 raise
             last_exc = exc
             if i < attempts - 1:
-                logger.warning("[retry] %s: %s — retrying in %ss (%d/%d)",
-                               label, exc, delay, i + 1, attempts - 1)
+                logger.warning(lm("retry_attempt", label=label, error=exc, delay=delay,
+                                  n=i + 1, total=attempts - 1))
                 _time.sleep(delay)
     raise last_exc
 

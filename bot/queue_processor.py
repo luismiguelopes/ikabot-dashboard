@@ -1294,9 +1294,9 @@ def process_building_queue(session, ids, cities):
         if not started:
             logger.warning(lm("queue_start_failed", city=city_name, building=next_item["building"]))
             b_diag = city2["position"][pos_idx] if pos_idx < len(city2["position"]) else {}
-            logger.warning("      -> [diag] pos=%s level=%s canUpgrade=%s isMaxLevel=%s isBusy=%s building=%s",
-                           pos_idx, b_diag.get("level"), b_diag.get("canUpgrade"),
-                           b_diag.get("isMaxLevel"), b_diag.get("isBusy"), b_diag.get("building"))
+            logger.warning(lm("queue_start_failed_diag", pos=pos_idx, level=b_diag.get("level"),
+                              can_upgrade=b_diag.get("canUpgrade"), is_max=b_diag.get("isMaxLevel"),
+                              is_busy=b_diag.get("isBusy"), building=b_diag.get("building")))
             _count_failed_attempt(items, next_item, city_name)
             changed = True
 
