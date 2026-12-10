@@ -370,6 +370,55 @@ def _sync_active_spy_missions(active_entries, origin_city_id):
         _save_missions(data)
 
 
+# ── When to refresh the spy counts ────────────────────────────────────────────
+
+# A refresh opens the safehouse of every city (~14 requests). While nothing uses the
+# counts they barely change, so a quiet empire reads them every few hours, not every cycle.
+SPY_COUNTS_QUIET_SECS = 3 * 3600
+# A farm target that may act within this window needs fresh counts to pick a spy origin.
+_FARM_SOON_SECS = 2 * 3600
+
+
+def _spy_counts_busy_reason(now):
+    """Why the counts must be read this cycle, or None when the empire is quiet."""
+    data = _load_spy_counts()
+    if now - int(data.get("lastUpdated", 0) or 0) >= SPY_COUNTS_QUIET_SECS:
+        return "age"
+    by_city = data.get("byCityId") or {}
+    if not by_city or any(c.get("inDefense") is None for c in by_city.values()):
+        return "unread"
+    if any(int(c.get("freeSlots") or 0) > 0 for c in by_city.values()):
+        return "free_slots"
+    if any(m.get("state") not in _TERMINAL_STATES
+           for m in _load_missions().get("missions", [])):
+        return "missions"
+    if _dispatch_queue_items() or _recall_queue_items():
+        return "queue"
+    try:
+        from db_manager import farm_list
+        for t in farm_list():
+            if not t.get("enabled"):
+                continue
+            if t.get("state") != "IDLE" or int(t.get("next_run_at") or 0) <= now + _FARM_SOON_SECS:
+                return "farm"
+    except Exception:
+        return "farm"   # can't tell → read them, as before
+    return None
+
+
+def spy_counts_due(now=None):
+    """True when fetch_spy_counts should run this cycle. Logs the skip otherwise."""
+    now = time.time() if now is None else now
+    reason = _spy_counts_busy_reason(now)
+    if reason is None:
+        age = now - int(_load_spy_counts().get("lastUpdated", 0) or 0)
+        logger.debug(lm("espionage_spy_counts_quiet",
+                        age=lm_int(int(age // 60)),
+                        next=lm_int(max(0, int((SPY_COUNTS_QUIET_SECS - age) // 60)))))
+        return False
+    return True
+
+
 # ── Public: fetch spy counts for all cities ───────────────────────────────────
 
 def fetch_spy_counts(session):

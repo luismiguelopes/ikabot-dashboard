@@ -200,13 +200,18 @@ def empireFunction(session, event, stdin_fd, predetermined_input):
             # Each subsystem is guarded separately (P5.2) so one failing doesn't hide the
             # others and its failure streak is tracked for the health monitor.
             if in_scan_hours:
+                counts_read = False
                 with health_guard("espionage"):
-                    from espionage_manager import fetch_spy_counts, process_spy_cycle
-                    fetch_spy_counts(session)
+                    from espionage_manager import fetch_spy_counts, process_spy_cycle, spy_counts_due
+                    if spy_counts_due():
+                        fetch_spy_counts(session)
+                        counts_read = True
                     process_spy_cycle(session)
                 with health_guard("spy_build"):
-                    from spy_builder import process_spy_builder
-                    process_spy_builder(session, in_active_hours=in_scan_hours)
+                    # Counts not read → every slot was full and nothing changed: nothing to train.
+                    if counts_read:
+                        from spy_builder import process_spy_builder
+                        process_spy_builder(session, in_active_hours=in_scan_hours)
                 with health_guard("attack"):
                     from attack_manager import process_attack_queue
                     process_attack_queue(session, in_active_hours=in_scan_hours)
