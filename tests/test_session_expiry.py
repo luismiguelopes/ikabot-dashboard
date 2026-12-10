@@ -48,10 +48,17 @@ def test_missing_stock_close_is_reported():
 
 
 def test_stock_session_still_has_the_close_we_patch():
-    session_mod = pytest.importorskip("ikabot.web.session")
-    if not hasattr(session_mod.Session, "_Session__printSessionRotated"):
+    # Read the source: importing it needs the bot's runtime deps (requests), absent in CI.
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path = os.path.join(root, "ikabot", "ikabot", "web", "session.py")
+    if not os.path.exists(path):
+        pytest.skip("local ikabot checkout predates ikabot/web/session.py")
+    src = open(path, encoding="utf-8").read()
+    if "def __printSessionRotated" not in src:
         pytest.skip("local ikabot predates the session-rotated close (7.8.0)")
-    assert hasattr(session_mod.Session, "_Session__closeIkabot")
+    assert "class Session" in src
+    assert "def __closeIkabot(self)" in src
+    assert "self.__closeIkabot()" in src
 
 
 @pytest.mark.parametrize("recent, low, high", [
