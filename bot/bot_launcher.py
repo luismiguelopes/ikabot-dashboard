@@ -17,8 +17,10 @@ This launcher instead:
 
 Usage:  python3 bot_launcher.py <email> <password>
 """
+import json
 import multiprocessing
 import os
+import random
 import signal
 import sys
 import threading
@@ -39,6 +41,17 @@ _shutting_down = threading.Event()
 # risk. The ladder resets once a worker has stayed up past _HEALTHY_UPTIME.
 _RESPAWN_BACKOFFS = [15, 30, 60, 120, 300, 600]
 _HEALTHY_UPTIME = 600
+
+# Expired game session (the game sent us to the lobby, e.g. the player logged in from a
+# browser). A respawned worker would carry the same dead cookies, so the container restarts
+# instead and logs in afresh. It first waits a while, longer each time it happens again
+# within _EXPIRED_MEMORY_SECS, so that a player who is on the game is not thrown out by the
+# bot logging straight back in. The longest wait stays under the healthcheck's 30 min
+# (BOT_OFFLINE_SECS), or autoheal would restart the container first.
+_SESSION_EXPIRED_EXIT = 75
+_SESSION_EXPIRED_WAITS = [(300, 600), (600, 900), (900, 1200), (1200, 1500)]
+_EXPIRED_MEMORY_SECS = 3 * 3600
+_EXPIRED_STATE_PATH = "/tmp/ikalogs/session_expired.json"
 
 # Surgical overrides: (module, overrides source, fatal-if-it-fails).
 # We inject our function definitions into the *live* stock module namespaces
@@ -233,6 +246,74 @@ def _world_mismatch(session, world):
     return lm("launcher_world_mismatch", expected=name, actual=actual or "?")
 
 
+def _patch_session_close(session_cls):
+    """Stock ikabot closes the whole application when the session expires: the worker sends
+    SIGTERM to its parent. Our parent is PID 1, which ignores SIGTERM inside a container, and
+    our SIGTERM handler reads it as a shutdown, so the supervisor stopped and PID 1 stayed up
+    with no worker until autoheal restarted the container (~36 min). The worker now just
+    exits with _SESSION_EXPIRED_EXIT and the supervisor decides. Returns False when the stock
+    method is gone (renamed upstream), so the caller can warn."""
+    if not hasattr(session_cls, "_Session__closeIkabot"):
+        return False
+
+    def _close(self):
+        os._exit(_SESSION_EXPIRED_EXIT)
+
+    session_cls._Session__closeIkabot = _close
+    return True
+
+
+def _session_expired_wait(now, history):
+    """Seconds to wait before restarting after an expired session. `history` lists earlier
+    expiry times; the ones within _EXPIRED_MEMORY_SECS make the wait longer."""
+    recent = [t for t in history if now - t < _EXPIRED_MEMORY_SECS]
+    low, high = _SESSION_EXPIRED_WAITS[min(len(recent), len(_SESSION_EXPIRED_WAITS) - 1)]
+    return random.randint(low, high)
+
+
+def _load_expired_history(path=_EXPIRED_STATE_PATH):
+    try:
+        with open(path) as f:
+            return [int(t) for t in json.load(f).get("at", [])]
+    except (OSError, ValueError, TypeError, AttributeError):
+        return []
+
+
+def _save_expired_history(history, now, path=_EXPIRED_STATE_PATH):
+    keep = [t for t in history if now - t < _EXPIRED_MEMORY_SECS] + [int(now)]
+    try:
+        from empire_utils import atomic_write_json
+        atomic_write_json(path, {"at": keep})
+    except Exception:
+        pass
+
+
+def _restart_after_expired_session():
+    """Wait (unless shutting down), then end PID 1 so Docker restarts the container and the
+    launcher logs in again. Returns only when a shutdown arrived during the wait."""
+    from empire_utils import lm, logger
+    now = time.time()
+    history = _load_expired_history()
+    wait = _session_expired_wait(now, history)
+    _save_expired_history(history, now)
+    try:
+        logger.error(lm("supervisor_session_expired", minutes=max(1, wait // 60)))
+    except Exception:
+        pass
+    try:
+        from telegram_notifier import notify_session_expired
+        notify_session_expired(max(1, wait // 60))
+    except Exception:
+        pass
+    if _shutting_down.wait(wait):
+        return
+    try:
+        logger.info(lm("supervisor_restarting_container"))
+    except Exception:
+        pass
+    os._exit(_SESSION_EXPIRED_EXIT)
+
+
 def _register_worker(session, process):
     """Best-effort: list the worker in the process table so it shows up in the menu,
     just like a menu-launched task. Never fatal."""
@@ -285,6 +366,9 @@ def _supervise(session, config, empireFunction, holder):
     while True:
         holder[0].join()
         if _shutting_down.is_set():
+            return
+        if holder[0].exitcode == _SESSION_EXPIRED_EXIT:
+            _restart_after_expired_session()
             return
         uptime = time.time() - spawn_time
         if uptime > _HEALTHY_UPTIME:   # ran healthily → treat as a fresh incident
@@ -345,6 +429,9 @@ def _run():
 
     from ikabot.web.session import Session
     from ikabot.command_line import menu, init
+    if not _patch_session_close(Session):
+        sys.stderr.write("[bot_launcher] AVISO: Session.__closeIkabot nao existe; "
+                         "sessao expirada volta a depender do autoheal.\n")
     from empireFunction import empireFunction
 
     # Same startup housekeeping as command_line.init(): chdir HOME, ensure the

@@ -188,6 +188,12 @@ _NM = {
         "en": "🟢 <b>Subsystem recovered</b>\n<code>{subsystem}</code> is working again.",
         "pt": "🟢 <b>Subsistema recuperado</b>\n<code>{subsystem}</code> voltou a funcionar.",
     },
+    "session_expired": {
+        "en": "🔑 <b>Game session expired</b> — the game sent the bot to the lobby (someone logged in elsewhere?). "
+              "The bot logs in again in {minutes} min.",
+        "pt": "🔑 <b>Sessão do jogo expirou</b> — o jogo mandou o bot para o lobby (login noutro sítio?). "
+              "O bot volta a entrar daqui a {minutes} min.",
+    },
     "bot_fatal": {
         "en": "💥 <b>Bot stopped (fatal)</b> — the game session gave up (re-login/network retries used up). "
               "The container should restart on its own (healthcheck + autoheal); check whether it persists.",
@@ -779,6 +785,10 @@ def notify_subsystem_recovered(subsystem: str) -> None:
 
 def notify_bot_fatal() -> None:
     _send(_t("bot_fatal"), level="critical", category="system")
+
+
+def notify_session_expired(minutes: int) -> None:
+    _send(_t("session_expired", minutes=minutes), level="warning", category="system")
 
 
 def notify_bot_offline(minutes: int) -> None:
