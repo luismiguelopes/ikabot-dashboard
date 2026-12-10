@@ -421,6 +421,14 @@ _LM = {
         "en": "[supervisor] worker empireFunction exited (code={code}, uptime={uptime}s) — respawning in {wait}s",
         "pt": "[supervisor] worker empireFunction terminou (code={code}, uptime={uptime}s) — a relançar em {wait}s",
     },
+    "supervisor_session_expired": {
+        "en": "[supervisor] game session expired (sent to the lobby — logged in elsewhere?) — restarting the bot in {minutes} min with a fresh login",
+        "pt": "[supervisor] sessão do jogo expirou (enviado para o lobby — login noutro sítio?) — o bot reinicia daqui a {minutes} min com login novo",
+    },
+    "supervisor_restarting_container": {
+        "en": "[supervisor] restarting the container to log in again",
+        "pt": "[supervisor] a reiniciar o container para voltar a fazer login",
+    },
     "supervisor_worker_respawned": {
         "en": "[supervisor] worker empireFunction respawned (pid={pid})",
         "pt": "[supervisor] worker empireFunction relançado (pid={pid})",
