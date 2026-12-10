@@ -106,7 +106,6 @@ def _auto_mark_ignored(city_id, player_name, island_x, island_y, note):
             return
 
         mark_key = f"{player_id}_{island_x}_{island_y}"
-        now = int(time.time())
         settings = _load_espionage_settings()
         expiry_days = _ignore_expiry_days(settings)
         permanent_after = _ignore_permanent_after(settings)
@@ -502,8 +501,6 @@ def _dispatch_item(session, item, spy_data):
 
     # Verificar se já há espião em trânsito ou à espera nesta cidade-alvo
     target_cid = str(item["targetCityId"])
-    target_x   = item.get("islandX")
-    target_y   = item.get("islandY")
     active_missions = _load_missions().get("missions", [])
     already_active = any(
         m.get("state") in ("TRAVELING", "WAITING_AT_CITY")
@@ -1160,7 +1157,6 @@ def _load_report_state():
 
 def _save_report_state():
     try:
-        from empire_utils import atomic_write_json
         atomic_write_json(REPORT_STATE_PATH, {"max": _report_state["max"], "at": _report_state["at"],
                                               "lossMax": _report_state.get("lossMax")})
     except Exception:
