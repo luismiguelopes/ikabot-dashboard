@@ -1363,6 +1363,10 @@ _LM = {
         "pt": "hipóteses dos movimentos abaixo do mínimo",
     },
     # ── espionage: missions, dispatch, safehouses, reports (espionage_manager, part 1) ──
+    "espionage_spy_counts_quiet": {
+        "en": "[espionage] Spy counts are {age}min old and nothing uses them (no live mission, queue, farm raid or free slot) — next read in ~{next}min",
+        "pt": "[espionage] Contagens dos espiões com {age}min e nada as usa (sem missões, filas, farm ou vagas livres) — próxima leitura daqui a ~{next}min",
+    },
     "espionage_safehouses_summary": {
         "en": "[espionage] Safehouses: {deployed} spy(ies) deployed, {defense} in defence ({cities} cities)",
         "pt": "[espionage] Safehouses: {deployed} espião(ões) destacado(s), {defense} em defesa ({cities} cidades)",
