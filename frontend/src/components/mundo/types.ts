@@ -15,6 +15,8 @@ export interface SpyMission {
   dispatchedAt: number; arrivedAt: number | null; executedAt: number | null
   garrisonExecuteAfter: number | null; garrisonExecutedAt: number | null
   missionType: string | null; result: SpyMissionResult | null; garrisonResult: SpyGarrisonResult | null; error?: string
+  /** Set when the mission was cancelled because of the target itself: owner on vacation or active again. */
+  failKind?: 'vacation' | 'active'
   // Decided by the backend (one source for "is there a fleet"): never classify units in the browser.
   garrisonOk?: boolean; enemyShips?: number | null; enemyCombatShips?: number | null; enemyTroops?: number | null
   /** Epoch of the oldest leg when warehouse + garrison + movements all succeeded; null/undefined otherwise. */

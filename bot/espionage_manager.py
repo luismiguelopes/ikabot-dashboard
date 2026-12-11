@@ -587,7 +587,8 @@ def _dispatch_item(session, item, spy_data):
             logger.warning(lm("espionage_dispatch_cancelled",
                               player=item["targetPlayerName"], city=item["targetCityName"],
                               reason=reason))
-            _append_failed_mission(item, reason)
+            _append_failed_mission(item, reason,
+                                   "vacation" if confirmed == "vacation" else "active")
             return spy_data
 
     # Pre-check: inDefense = espiões na cidade, disponíveis para dispatch.
@@ -650,7 +651,10 @@ def _dispatch_item(session, item, spy_data):
     return spy_data
 
 
-def _append_failed_mission(item, error):
+def _append_failed_mission(item, error, fail_kind=None):
+    """Record a mission that never left. `fail_kind` names a failure that says something about
+    the TARGET rather than about us ("vacation", "active"): the targets tab hides the row until
+    a newer world scan reads the city as inactive again."""
     failed = {
         "originCityId":     str(item["originCityId"]),
         "targetCityId":     str(item["targetCityId"]),
@@ -668,6 +672,8 @@ def _append_failed_mission(item, error):
         "missionType":      None,
         "result":           None,
     }
+    if fail_kind:
+        failed["failKind"] = fail_kind
     data = _load_missions()
     data["missions"].append(failed)
     _save_missions(data)

@@ -18,6 +18,20 @@ export const ACTIVE_SPY_STATES = new Set([
   'WAITING_FOR_GARRISON', 'EXECUTING_GARRISON',
 ])
 
+// A failed scout older than this says nothing about the target any more: the row shows it
+// muted (with its reason) instead of as a red "failed" at the bottom of the list.
+export const FAILED_STALE_DAYS = 7
+
+export function isStaleFailure(m: SpyMission | undefined, now = Date.now() / 1000): boolean {
+  return m?.state === 'FAILED' && now - (m.dispatchedAt || 0) > FAILED_STALE_DAYS * 86400
+}
+
+// The owner went on vacation or became active again after the world scan read the city: the
+// row is no target until a newer scan reads it as inactive again (or the farm works it).
+export function failedOnOwner(m: SpyMission | undefined, p: WorldScanPlayer): boolean {
+  return m?.state === 'FAILED' && !!m.failKind && (p.seenAt ?? 0) < (m.dispatchedAt || 0)
+}
+
 type Translate = (k: string, v?: Record<string, string | number>) => string
 
 // One line saying what the farm will do with a target next, and why.
@@ -130,7 +144,7 @@ export function buildTargets({
 
     let priority = 1
     if (mission) {
-      if (mission.state === 'FAILED') priority = 0
+      if (mission.state === 'FAILED') priority = isStaleFailure(mission) ? 1 : 0
       else if (ACTIVE_SPY_STATES.has(mission.state)) priority = 2
       else if (mission.state === 'DONE') {
         const hasResources = !!(mission.result?.resources && Object.keys(mission.result.resources).length > 0)
@@ -166,6 +180,7 @@ export function buildTargets({
       continue
     }
     if (p.cityId) seenCityIds.add(String(p.cityId))
+    if (!farmOn && p.cityId && failedOnOwner(latestMissionByCityId[p.cityId], p)) continue
     enriched.push(enrichOne(p))
   }
 

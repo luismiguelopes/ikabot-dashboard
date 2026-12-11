@@ -11,6 +11,8 @@ State machine:
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import espionage_manager as em
@@ -1155,3 +1157,30 @@ def test_sync_flips_when_nothing_is_on_the_way(monkeypatch):
         [{"cityId": "200", "x": 40, "y": 50, "cityName": "A", "state": "WAITING_AT_CITY"}],
         origin_city_id="1")
     assert h["missions"][0]["state"] == "WAITING_AT_CITY"
+
+
+# ── _dispatch_item: owner no longer a valid target → failKind for the targets tab ──
+
+@pytest.mark.parametrize("verdict, kind", [("vacation", "vacation"), (False, "active")])
+def test_cancelled_dispatch_records_fail_kind(monkeypatch, verdict, kind):
+    import farm_manager
+    h = _patch(monkeypatch, [])
+    monkeypatch.setattr(farm_manager, "_confirm_inactive", lambda s, t: verdict)
+    monkeypatch.setattr(em, "_dispatch_spy",
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not dispatch")))
+    item = {"originCityId": "1", "targetCityId": "100", "islandId": "7",
+            "targetPlayerName": "PlayerOne", "targetCityName": "target A",
+            "islandX": 40, "islandY": 50, "numAgents": 1}
+    em._dispatch_item(object(), item, {"1": {"inDefense": 3}})
+    (m,) = h["missions"]
+    assert m["state"] == "FAILED" and m["failKind"] == kind
+
+
+def test_other_dispatch_failures_carry_no_fail_kind(monkeypatch):
+    h = _patch(monkeypatch, [])
+    item = {"originCityId": "1", "targetCityId": "100", "islandId": "",
+            "targetPlayerName": "PlayerOne", "targetCityName": "target A",
+            "islandX": 40, "islandY": 50, "numAgents": 2}
+    em._dispatch_item(object(), item, {"1": {"inDefense": 0}})   # no spies at home
+    (m,) = h["missions"]
+    assert m["state"] == "FAILED" and "failKind" not in m
