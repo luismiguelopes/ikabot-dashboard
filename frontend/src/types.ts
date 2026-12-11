@@ -133,6 +133,8 @@ export interface WorldScanPlayer {
   ignoreExpiresAt?: number | null
   ignorePermanent?: boolean
   isNew: boolean
+  /** Epoch when the world scan read this entry (older entries may lack it). */
+  seenAt?: number
 }
 
 export interface OwnCity {

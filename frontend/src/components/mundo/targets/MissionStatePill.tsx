@@ -1,5 +1,13 @@
 import { useT } from '../../../i18n'
 import type { SpyMission } from '../types'
+import { isStaleFailure } from './targetModel'
+
+// "Why it failed · 3d ago" for the tooltip of a failed scout.
+function failTip(m: SpyMission, t: (k: string, v?: Record<string, string | number>) => string): string {
+  const days = Math.floor((Date.now() / 1000 - (m.dispatchedAt || 0)) / 86400)
+  const age = days >= 1 ? t('pipeline_failed_days', { n: days }) : t('pipeline_failed_today')
+  return [m.error, age].filter(Boolean).join(' · ')
+}
 
 export function MissionStatePill({ priority, mission }: {
   priority: number
@@ -39,9 +47,15 @@ export function MissionStatePill({ priority, mission }: {
       </span>
     )
   }
-  if (priority === 0) return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-600">
+  if (priority === 0 && mission) return (
+    <span title={failTip(mission, t)} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-600 cursor-help">
       <i className="fa-solid fa-xmark text-[9px]" /> {t('pipeline_failed')}
+    </span>
+  )
+  // An old failure: nothing current is known, but say why the last scout failed.
+  if (mission && isStaleFailure(mission)) return (
+    <span title={failTip(mission, t)} className="text-slate-400 text-xs cursor-help">
+      <i className="fa-solid fa-xmark text-[9px]" /> {t('pipeline_failed_days', { n: Math.floor((Date.now() / 1000 - mission.dispatchedAt) / 86400) })}
     </span>
   )
   // priority === 1: no mission data

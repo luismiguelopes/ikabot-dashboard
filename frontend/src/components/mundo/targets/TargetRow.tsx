@@ -3,7 +3,7 @@ import { fmt } from '../../../utils'
 import { Td } from '../../ui/TableCells'
 import type { FarmTarget } from '../../../types/farm'
 import { MissionStatePill } from './MissionStatePill'
-import { ACTIVE_SPY_STATES, SAFE_SWEEP_VALID_MIN, farmLine, type EnrichedPlayer } from './targetModel'
+import { ACTIVE_SPY_STATES, SAFE_SWEEP_VALID_MIN, farmLine, isStaleFailure, type EnrichedPlayer } from './targetModel'
 
 export interface TargetRowProps {
   p: EnrichedPlayer
@@ -139,7 +139,7 @@ export function TargetRow({
                   ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
                   : isActiveSpy
                     ? 'bg-indigo-100 text-indigo-600 hover:bg-indigo-200'
-                    : p.mission?.state === 'FAILED'
+                    : p.mission?.state === 'FAILED' && !isStaleFailure(p.mission)
                       ? 'bg-red-100 text-red-500 hover:bg-red-200'
                       : 'bg-slate-100 text-slate-500 hover:bg-amber-100 hover:text-amber-700'
           }`}
