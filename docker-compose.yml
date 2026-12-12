@@ -1,23 +1,20 @@
 
 services:
   ikabot:
-    # STABLE channel — pinned to a validated digest (image tag v7.8.0: upstream tag
-    # v7.8.0 = d5d2a8d, built 2026-12-08).
+    # STABLE channel — pinned to a validated digest (upstream master 71b5d11 = v7.8.0 + 4
+    # commits, built 2026-12-12; the registry only tags it :latest).
     # Our anti-detection tweaks are injected surgically at runtime by bot_launcher
     # (see planroutes_overrides.py / loadcustommodule_overrides.py), so additive
     # upstream changes no longer break us. Promotion flow: test :latest as "beta"
     # (diff stock files, re-run the offline import check, one live boot), then pin
     # its digest here as the next stable.
     # The login caches sessions in ~/.ikabot (persisted on the ikabot_home volume),
-    # so redeploys reuse the cookie instead of a fresh login. v7.7.3 -> v7.8.0: planRoutes,
-    # loadCustomModule, getJson, naval, market and process unchanged; the world prompt of
-    # the login is unchanged. New: a CLI/IPC task launcher (the menu opens an IPC server
-    # on 127.0.0.1, random port, random auth key), stored cookies bound to the host that
-    # set them, getIdsOfCities decodes accented names, buy() checks the game's answer and
-    # returns (price, problem), getResourcesNeeded no longer prompts at the last level.
-    # Offline import check clean.
-    # Previous stable: v7.7.3 @sha256:f1c8c0b095d575cd199c4f7fbcf88b3f3e161e2add0eeff6cf36ff0515d3973a
-    image: ghcr.io/luismiguelopes/ikabot@sha256:6dd116cdce0f41fbf795fd6d6d165ebe599a0e53400ea81053d4ea6734b57511
+    # so redeploys reuse the cookie instead of a fresh login. v7.8.0 -> 71b5d11: only
+    # function/research.py changed (experiments read the crystal from the city page),
+    # which we do not use; idna 3.21 -> 3.22; the rest is the upstream wiki. Offline
+    # import check clean.
+    # Previous stable: v7.8.0 @sha256:6dd116cdce0f41fbf795fd6d6d165ebe599a0e53400ea81053d4ea6734b57511
+    image: ghcr.io/luismiguelopes/ikabot@sha256:414fd5c73027b42fb6b400b80d1b8062169efa054079b043c8ce2ce6fcc4451b
     container_name: ikabot
     restart: unless-stopped
     stdin_open: true
