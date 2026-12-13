@@ -10,9 +10,9 @@ import { useFarmTargets, addFarmTarget } from '../../../hooks/useFarmTargets'
 import type { WorldScanData, WorldScanPlayer } from '../../../types'
 import type { LootStat, SpyMission } from '../types'
 import type { FarmTarget } from '../../../types/farm'
-import { buildTargets, lootKey, mergeLoot, type EnrichedPlayer } from './targetModel'
+import { buildTargets, lootKey, mergeLoot, type EnrichedPlayer, type TargetSort } from './targetModel'
 
-export function useTargetsData(scanData: WorldScanData | null, search: string) {
+export function useTargetsData(scanData: WorldScanData | null, search: string, sortBy: TargetSort = 'priority') {
   const t = useT()
   const [missions,       setMissions]       = useState<SpyMission[]>([])
   const [minLootTotal,   setMinLootTotal]   = useState(50000)
@@ -155,8 +155,8 @@ export function useTargetsData(scanData: WorldScanData | null, search: string) {
   }, [lootStats])
 
   const players = useMemo((): EnrichedPlayer[] => buildTargets({
-    scanData, ignoredKeys, latestMissionByCityId, minLootTotal, farmByCity, queuePos, search, realLootOf,
-  }), [scanData, ignoredKeys, latestMissionByCityId, minLootTotal, farmByCity, queuePos, search, realLootOf])
+    scanData, ignoredKeys, latestMissionByCityId, minLootTotal, farmByCity, queuePos, search, realLootOf, sortBy,
+  }), [scanData, ignoredKeys, latestMissionByCityId, minLootTotal, farmByCity, queuePos, search, realLootOf, sortBy])
 
   return {
     players, farmIds, farmByCity, queuePos, sweepAtByCityId, ambiguousCityKeys,

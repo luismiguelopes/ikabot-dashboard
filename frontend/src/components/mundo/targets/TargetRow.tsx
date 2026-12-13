@@ -85,6 +85,12 @@ export function TargetRow({
           )}
         </div>
         <div className="text-xs text-slate-400">{p.islandName} ({p.islandX},{p.islandY})</div>
+        {p.distance < Number.MAX_SAFE_INTEGER && (
+          <div className="text-[10px] text-slate-400">
+            <i className="fa-solid fa-ruler-horizontal mr-1" />
+            {t('targets_dist_from', { d: p.distance.toFixed(1), c: p.nearestOwnCity })}
+          </div>
+        )}
       </Td>
       <Td>
         <div className="flex items-center gap-1">
