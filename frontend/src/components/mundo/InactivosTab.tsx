@@ -12,7 +12,9 @@ import type { CitySpyCounts } from './types'
 import { useTargetsData } from './targets/useTargetsData'
 import { TargetRow } from './targets/TargetRow'
 import { TargetDetails } from './targets/TargetDetails'
-import { hasSpyReport, type EnrichedPlayer } from './targets/targetModel'
+import { hasSpyReport, type EnrichedPlayer, type TargetSort } from './targets/targetModel'
+
+const SORT_KEY = 'ikabot_targets_sort'
 
 // ── InactivosTab ──────────────────────────────────────────────────────────────
 
@@ -30,6 +32,13 @@ export function InactivosTab({ scanData, loading, error, onForceRefresh, ownCiti
   const t = useT()
   const [expandedKey,    setExpandedKey]    = useState<string | null>(null)
   const [search,         setSearch]         = useState('')
+  const [sortBy,         setSortByState]    = useState<TargetSort>(() => {
+    try { return localStorage.getItem(SORT_KEY) === 'distance' ? 'distance' : 'priority' } catch { return 'priority' }
+  })
+  const setSortBy = (v: TargetSort) => {
+    setSortByState(v)
+    try { localStorage.setItem(SORT_KEY, v) } catch { /* private mode: keep it for this visit only */ }
+  }
   const [spyTarget,      setSpyTarget]      = useState<EnrichedPlayer | null>(null)
   const [attackTarget,   setAttackTarget]   = useState<EnrichedPlayer | null>(null)
   const [dispatchedKeys, setDispatchedKeys] = useState<Set<string>>(new Set())
@@ -38,7 +47,7 @@ export function InactivosTab({ scanData, loading, error, onForceRefresh, ownCiti
   const {
     players, farmIds, farmByCity, queuePos, sweepAtByCityId, ambiguousCityKeys,
     addFarm, farmAction, ignore,
-  } = useTargetsData(scanData, search)
+  } = useTargetsData(scanData, search, sortBy)
 
   const handleForceWarehouse = useCallback((p: EnrichedPlayer) => {
     setConfirmModal({ action: 'force-warehouse', player: p })
@@ -95,13 +104,28 @@ export function InactivosTab({ scanData, loading, error, onForceRefresh, ownCiti
           </Card>
         )}
       </div>
-      <div className="mb-2 relative max-w-xs">
-        <i className="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-300 text-xs" />
-        <input
-          type="search" value={search} onChange={e => setSearch(e.target.value)}
-          placeholder={t('targets_search')}
-          className="w-full pl-8 pr-2 py-1.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300"
-        />
+      <div className="mb-2 flex flex-wrap items-center gap-3">
+        <div className="relative w-full max-w-xs">
+          <i className="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-300 text-xs" />
+          <input
+            type="search" value={search} onChange={e => setSearch(e.target.value)}
+            placeholder={t('targets_search')}
+            className="w-full pl-8 pr-2 py-1.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300"
+          />
+        </div>
+        <div className="flex items-center gap-1.5 text-xs text-slate-500" role="group" aria-label={t('targets_sort_label')}>
+          <span>{t('targets_sort_label')}:</span>
+          {(['priority', 'distance'] as const).map(v => (
+            <button
+              key={v} type="button" onClick={() => setSortBy(v)} aria-pressed={sortBy === v}
+              className={`px-2.5 py-1 rounded-lg border ${sortBy === v
+                ? 'bg-indigo-600 border-indigo-600 text-white'
+                : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+            >
+              {t(v === 'priority' ? 'targets_sort_priority' : 'targets_sort_distance')}
+            </button>
+          ))}
+        </div>
       </div>
       <Card>
         <div className="overflow-x-auto">

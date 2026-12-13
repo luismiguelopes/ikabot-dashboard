@@ -108,12 +108,17 @@ export interface BuildTargetsInput {
   queuePos: Record<string, number>
   search: string
   realLootOf: (p: WorldScanPlayer) => LootStat | null
+  // 'distance' lists nearest first (to scout in order); 'priority' is the pipeline ranking.
+  sortBy?: TargetSort
 }
+
+export type TargetSort = 'priority' | 'distance'
 
 // The rows of the targets tab: scan inactives plus farm targets the scan no longer lists,
 // filtered by search and minimum loot, ranked farm queue first.
 export function buildTargets({
   scanData, ignoredKeys, latestMissionByCityId, minLootTotal, farmByCity, queuePos, search, realLootOf,
+  sortBy = 'priority',
 }: BuildTargetsInput): EnrichedPlayer[] {
   const enriched: EnrichedPlayer[] = []
   const seenCityIds = new Set<string>()
@@ -238,6 +243,12 @@ export function buildTargets({
     const known = lootScore(p)
     return known === null || known >= minLootTotal
   })
+
+  if (sortBy === 'distance') {
+    // Nearest first; farm targets the scan no longer lists have no distance and go last.
+    visible.sort((a, b) => (a.distance - b.distance) || a.cKey.localeCompare(b.cKey))
+    return visible
+  }
 
   visible.sort((a, b) => {
     // Queued (farmed, enabled) targets lead, in queue order; discoveries follow.
