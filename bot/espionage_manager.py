@@ -89,8 +89,8 @@ WORLD_SCAN_JSON_PATH   = os.path.join(LOGS_DIR, "world_scan.json")
 
 
 def _auto_mark_ignored(city_id, player_name, island_x, island_y, note):
-    """Mark a city as 'ignorar' (database).
-    Looks up playerId from world_scan.json using city_id."""
+    """Mark a city as 'ignorar' (database). Keyed per city: one poor city says nothing about
+    the owner's other cities on the same island. Looks up playerId from world_scan.json using city_id."""
     try:
         player_id = None
         try:
@@ -105,7 +105,7 @@ def _auto_mark_ignored(city_id, player_name, island_x, island_y, note):
         if not player_id:
             return
 
-        mark_key = f"{player_id}_{island_x}_{island_y}"
+        mark_key = f"{player_id}_{city_id}"
         settings = _load_espionage_settings()
         expiry_days = _ignore_expiry_days(settings)
         permanent_after = _ignore_permanent_after(settings)

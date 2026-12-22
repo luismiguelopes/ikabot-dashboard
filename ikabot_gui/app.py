@@ -568,6 +568,10 @@ def api_data_status():
     return jsonify(data)
 
 
+def _island_mark_key(player):
+    return f"{player.get('playerId', '')}_{player.get('islandX', '')}_{player.get('islandY', '')}"
+
+
 @app.route("/api/world-scan")
 def api_world_scan():
     if not os.path.exists(WORLD_SCAN_JSON_PATH):
@@ -588,13 +592,25 @@ def api_world_scan():
         with open(WORLD_SCAN_PREV_PATH) as f:
             prev = json.load(f)
         prev_inactive_ids = {p["playerId"] for p in prev.get("players", [])}
+    # Ignore marks used to be keyed per owner+island, so one poor city hid every other city the
+    # owner had there. An old mark like that is only trusted when the owner has a single city on
+    # the island; otherwise there is no telling which city it was about.
+    cities_there = {}
+    for player in scan.get("players", []):
+        k = _island_mark_key(player)
+        cities_there[k] = cities_there.get(k, 0) + 1
     now = int(time.time())
     for player in scan.get("players", []):
         pid = player["playerId"]
         cid = str(player.get("cityId") or "")
         mk_city   = f"{pid}_{cid}" if cid else None
-        mk_island = f"{pid}_{player.get('islandX', '')}_{player.get('islandY', '')}"
-        entry = (mk_city and marks.get(mk_city)) or marks.get(mk_island) or marks.get(str(pid), {})
+        mk_island = _island_mark_key(player)
+        by_city, by_island = (mk_city and marks.get(mk_city)) or {}, marks.get(mk_island) or {}
+        actions = sorted(by_city.get("actions", []) + by_island.get("actions", []),
+                         key=lambda a: a["ts"])     # notes are still kept per island
+        if by_island.get("status") == "ignorar" and cities_there[mk_island] > 1:
+            by_island = {}
+        entry = by_city or by_island or marks.get(str(pid), {})
         status = entry.get("status", "novo")
         expires_at = entry.get("expiresAt")
         # Tiered ignore: a temporary ignore whose window has passed no longer hides the target
@@ -603,7 +619,7 @@ def api_world_scan():
             status = "novo"
         player["mark"] = status
         player["markNote"] = entry.get("note", "")
-        player["markActions"] = entry.get("actions", [])
+        player["markActions"] = actions or entry.get("actions", [])
         player["markUpdatedAt"] = entry.get("updatedAt")
         player["ignoreCount"] = entry.get("ignoreCount", 0) or 0
         player["ignoreExpiresAt"] = expires_at
@@ -638,13 +654,10 @@ def api_world_scan_mark():
     note = body.get("note", "")
     if status not in ("novo", "visto", "alvo", "ignorar"):
         return _api_error("invalid_status", 400)
-    # Ignore/un-ignore always key on player+island (matching the bot's auto-ignore and the
-    # Ignoradas tab's un-ignore), so a city-keyed mark can't shadow them. Other statuses
-    # keep the historical city-or-island key.
-    if status in ("ignorar", "novo"):
-        mark_key = f"{player_id}_{island_x}_{island_y}"
-    else:
-        mark_key = f"{player_id}_{city_id}" if city_id else f"{player_id}_{island_x}_{island_y}"
+    # Every mark is about one city (same key as the bot's auto-ignore). The island key is only
+    # for entries without a city id.
+    island_key = f"{player_id}_{island_x}_{island_y}"
+    mark_key = f"{player_id}_{city_id}" if city_id else island_key
     if _db:
         try:
             if status == "ignorar":
@@ -658,6 +671,10 @@ def api_world_scan_mark():
             # 'novo' un-ignore resets the strike count; 'visto'/'alvo' are plain marks.
             _db.save_mark(mark_key, player_id, island_x, island_y, status, note,
                           expires_at=None, ignore_count=0)
+            # Un-ignoring a city hidden by an old island-wide mark retires that mark too.
+            if (status == "novo" and mark_key != island_key
+                    and _db.get_all_marks().get(island_key, {}).get("status") == "ignorar"):
+                _db.save_mark(island_key, player_id, island_x, island_y, "novo", "")
             return jsonify({"ok": True})
         except Exception as e:
             return _api_error("mark_not_saved", 500, detail=e)
