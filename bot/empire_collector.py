@@ -29,6 +29,10 @@ _ATTACK_ALERTS_PATH = os.path.join(LOGS_DIR, "attack_alerts.json")
 # Declared once in settings_registry (shared with the dashboard) — P13.30.
 _DEFAULT_ALERT_SETTINGS = settings_registry.defaults("alerts")
 
+# Missions that can bring goods home from another player's city without being a raid. Listed
+# by what they are NOT: a raid class we have never seen must still be logged as loot.
+_NOT_LOOT_MISSIONS = ("trade", "transport")
+
 
 def _load_alert_settings():
     return settings_registry.load("alerts", ALERT_SETTINGS_PATH)
@@ -176,8 +180,10 @@ def _collect_movements(session, city_id):
 
             # F1.b: a returning own fleet carrying resources, coming from another
             # player's city, is plunder. (Returns from own-city transports are empty,
-            # so the resource check already excludes internal traffic.)
+            # so the resource check already excludes internal traffic.) Goods bought on the
+            # market come home the same way, but as a "trade" mission: those are not loot.
             if (is_returning and entry["isOwn"] and entry["resources"]
+                    and entry["missionClass"] not in _NOT_LOOT_MISSIONS
                     and m["origin"].get("avatarName") != m["target"].get("avatarName")):
                 loot = [0, 0, 0, 0, 0]
                 for r in entry["resources"]:

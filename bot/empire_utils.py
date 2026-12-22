@@ -858,6 +858,10 @@ _LM = {
         "en": "[wine-buy] purchase NOT confirmed: {amount} wine @{price} from {seller} ({seller_city}) — {reason}",
         "pt": "[wine-buy] compra NÃO confirmada: {amount} vinho @{price} a {seller} ({seller_city}) — {reason}",
     },
+    "wine_buy_no_action_points": {
+        "en": "[wine-buy] {city} has no action points left — skipping its other offers",
+        "pt": "[wine-buy] {city} sem pontos de acção — as outras ofertas ficam para a próxima passagem",
+    },
     "wine_buy_bought": {
         "en": "[wine-buy] bought {amount} wine @{price} from {seller} ({seller_city}) → {city} ({cost} gold)",
         "pt": "[wine-buy] comprei {amount} vinho @{price} a {seller} ({seller_city}) → {city} ({cost} ouro)",
