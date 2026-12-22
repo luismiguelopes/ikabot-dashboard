@@ -147,6 +147,56 @@ def test_mark_post_saves_to_db(monkeypatch, tmp_path):
     assert db_manager.get_all_marks()["77_40_50"]["status"] == "ignorar"
 
 
+def _scan_two_cities(tmp_path):
+    """One owner with two cities on the same island."""
+    (tmp_path / "world_scan.json").write_text(json.dumps({"players": [
+        {"playerId": "77", "cityId": cid, "playerName": "P", "cityName": name,
+         "islandX": 40, "islandY": 50, "state": "inactive"}
+        for cid, name in (("100", "Poor"), ("101", "Rich"))]}))
+
+
+def _marks(c):
+    return {p["cityId"]: p["mark"] for p in c.get("/api/world-scan").get_json()["players"]}
+
+
+def test_ignoring_a_city_leaves_its_neighbours_alone(monkeypatch, tmp_path):
+    c = _client(monkeypatch, tmp_path)
+    _scan_two_cities(tmp_path)
+    body = {"playerId": "77", "cityId": "100", "islandX": 40, "islandY": 50}
+    assert c.post("/api/world-scan/mark", json={**body, "status": "ignorar"}).get_json()["count"] == 1
+    assert _marks(c) == {"100": "ignorar", "101": "novo"}
+    # each city counts its own strikes
+    assert c.post("/api/world-scan/mark", json={**body, "cityId": "101",
+                                                "status": "ignorar"}).get_json()["count"] == 1
+    c.post("/api/world-scan/mark", json={**body, "status": "novo"})
+    assert _marks(c) == {"100": "novo", "101": "ignorar"}
+
+
+def test_old_island_ignore_only_counts_for_a_lone_city(monkeypatch, tmp_path):
+    c = _client(monkeypatch, tmp_path)
+    db_manager.save_mark("77_40_50", "77", "40", "50", "ignorar", "below the threshold")
+    _scan_two_cities(tmp_path)
+    assert _marks(c) == {"100": "novo", "101": "novo"}      # which one was it? ask again
+    _seed_scan(tmp_path)
+    assert _marks(c) == {"100": "ignorar"}
+    c.post("/api/world-scan/mark", json={"playerId": "77", "cityId": "100", "islandX": 40,
+                                         "islandY": 50, "status": "novo"})
+    assert _marks(c) == {"100": "novo"}
+    assert db_manager.get_all_marks()["77_40_50"]["status"] == "novo"
+
+
+def test_island_target_mark_and_notes_still_reach_every_city(monkeypatch, tmp_path):
+    c = _client(monkeypatch, tmp_path)
+    _scan_two_cities(tmp_path)
+    db_manager.save_mark("77_40_50", "77", "40", "50", "alvo", "")
+    c.post("/api/world-scan/action", json={"playerId": "77", "islandX": 40, "islandY": 50, "text": "hi"})
+    c.post("/api/world-scan/mark", json={"playerId": "77", "cityId": "100", "islandX": 40,
+                                         "islandY": 50, "status": "visto"})
+    assert _marks(c) == {"100": "visto", "101": "alvo"}
+    players = c.get("/api/world-scan").get_json()["players"]
+    assert [[a["text"] for a in p["markActions"]] for p in players] == [["hi"], ["hi"]]
+
+
 def test_farm_reenable_clears_ignore_mark(monkeypatch, tmp_path):
     c = _client(monkeypatch, tmp_path)
     _seed_scan(tmp_path)

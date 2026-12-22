@@ -2,7 +2,8 @@ import { useCallback, useMemo } from 'react'
 import { useT } from '../../i18n'
 import { Card } from '../ui/Card'
 import { apiAction } from '../../api'
-import type { WorldScanData } from '../../types'
+import { markKey } from './targets/targetModel'
+import type { WorldScanData, WorldScanPlayer } from '../../types'
 
 interface IgnoradasTabProps {
   scanData: WorldScanData | null
@@ -14,24 +15,17 @@ export function IgnoradasTab({ scanData, onScanDataChange }: IgnoradasTabProps) 
 
   const ignored = useMemo(() => {
     if (!scanData?.players) return []
-    const seen = new Set<string>()
     return scanData.players
       .filter(p => p.mark === 'ignorar')
-      .filter(p => {
-        const key = `${p.playerId}_${p.islandX}_${p.islandY}`
-        if (seen.has(key)) return false
-        seen.add(key)
-        return true
-      })
       .sort((a, b) => (b.markUpdatedAt || 0) - (a.markUpdatedAt || 0))
   }, [scanData])
 
-  const handleUnignore = useCallback(async (p: { playerId: string; islandX: number; islandY: number }) => {
+  const handleUnignore = useCallback(async (p: WorldScanPlayer) => {
     // a refused un-ignore used to reload the list as if it had worked (P13.37)
     const ok = await apiAction('/api/world-scan/mark', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ playerId: p.playerId, islandX: p.islandX, islandY: p.islandY, status: 'novo', note: '' }),
+      body: JSON.stringify({ playerId: p.playerId, cityId: p.cityId, islandX: p.islandX, islandY: p.islandY, status: 'novo', note: '' }),
     })
     if (!ok) return
     fetch('/api/world-scan')
@@ -58,7 +52,7 @@ export function IgnoradasTab({ scanData, onScanDataChange }: IgnoradasTabProps) 
         </thead>
         <tbody>
           {ignored.map((p, idx) => (
-            <tr key={`${p.playerId}_${p.islandX}_${p.islandY}`}
+            <tr key={markKey(p)}
               className={`border-b border-slate-100 ${idx % 2 ? 'bg-slate-50/40' : ''}`}>
               <td className="px-3 py-2">
                 <div className="text-sm font-medium text-slate-700">{p.cityName}</div>

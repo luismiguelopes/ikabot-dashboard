@@ -10,7 +10,7 @@ import { useFarmTargets, addFarmTarget } from '../../../hooks/useFarmTargets'
 import type { WorldScanData, WorldScanPlayer } from '../../../types'
 import type { LootStat, SpyMission } from '../types'
 import type { FarmTarget } from '../../../types/farm'
-import { buildTargets, lootKey, mergeLoot, type EnrichedPlayer, type TargetSort } from './targetModel'
+import { buildTargets, lootKey, markKey, mergeLoot, type EnrichedPlayer, type TargetSort } from './targetModel'
 
 export function useTargetsData(scanData: WorldScanData | null, search: string, sortBy: TargetSort = 'priority') {
   const t = useT()
@@ -23,7 +23,7 @@ export function useTargetsData(scanData: WorldScanData | null, search: string, s
     setIgnoredKeys(new Set(
       scanData.players
         .filter(p => p.mark === 'ignorar')
-        .map(p => `${p.playerId}_${p.islandX}_${p.islandY}`)
+        .map(markKey)
     ))
   }, [scanData])
 
@@ -82,14 +82,13 @@ export function useTargetsData(scanData: WorldScanData | null, search: string, s
   }
 
   const ignore = useCallback((p: EnrichedPlayer) => {
-    // The mark is per player+island and every click adds a strike (4 = permanent). On an
+    // The mark is per city and every click adds a strike (4 = permanent). On an
     // active farm target the row does not hide, so repeated clicks used to stack strikes.
     if (p.cityId && farmByCity[String(p.cityId)]?.enabled) {
       pushToast(t('ignore_farm_target'), 'error')
       return
     }
-    const ignoreKey = p.cityId ? `${p.playerId}_${p.cityId}` : p.pKey
-    setIgnoredKeys(prev => new Set([...prev, ignoreKey]))
+    setIgnoredKeys(prev => new Set([...prev, markKey(p)]))
     apiAction('/api/world-scan/mark', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

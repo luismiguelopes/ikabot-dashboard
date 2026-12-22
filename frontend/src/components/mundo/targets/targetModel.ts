@@ -68,10 +68,13 @@ export interface EnrichedPlayer extends WorldScanPlayer {
   combatShips: number   // ships that fight a blockade (0 when unknown) — from the backend
   priority: number
   cKey: string  // cityId (or fallback) — mission/dispatched lookup, unique per city
-  pKey: string  // `${playerId}_${islandX}_${islandY}` — mark/ignore key (per player+island)
   realLoot: LootStat | null      // what raids really brought home from this city
   realPerRaid: number | null     // realLoot.total / realLoot.raids
 }
+
+// Marks (ignore included) are per city; the island form is only for entries without a city id.
+export const markKey = (p: WorldScanPlayer) =>
+  p.cityId ? `${p.playerId}_${p.cityId}` : `${p.playerId}_${p.islandX}_${p.islandY}`
 
 export const lootKey = (player?: string, city?: string) => `${(player || '').toLowerCase()}|${(city || '').toLowerCase()}`
 
@@ -126,7 +129,6 @@ export function buildTargets({
   // Turn a (real or synthesized) scan player into an enriched target row: attach its latest
   // spy mission, derive seen loot / garrison, and compute the pipeline priority.
   const enrichOne = (p: WorldScanPlayer): EnrichedPlayer => {
-    const pKey = `${p.playerId}_${p.islandX}_${p.islandY}`
     const cKey = p.cityId || `${p.playerName}_${p.cityName}_${p.islandX}_${p.islandY}`
     const mission = p.cityId ? latestMissionByCityId[p.cityId] : undefined
 
@@ -164,19 +166,15 @@ export function buildTargets({
 
     const realLoot = realLootOf(p)
     const realPerRaid = realLoot && realLoot.raids > 0 ? Math.round(realLoot.total / realLoot.raids) : null
-    return { ...p, mission, totalResources, hasTroops, hasShips, combatShips, priority, cKey, pKey, realLoot, realPerRaid }
+    return { ...p, mission, totalResources, hasTroops, hasShips, combatShips, priority, cKey, realLoot, realPerRaid }
   }
 
   // 1) Inactive players discovered by the world scan.
   for (const p of scanData?.players || []) {
     if (p.state !== 'inactive') continue
-    const pKey = `${p.playerId}_${p.islandX}_${p.islandY}`
-    const ignoreKey = p.cityId ? `${p.playerId}_${p.cityId}` : pKey
-    // An ENABLED farm target is never hidden: the ignore mark is keyed per player+island, so
-    // draining one city (Town-V) auto-ignored every city of that owner on the island and hid
-    // Town-VIV / Town-VII while the farm was still raiding them.
+    // An ENABLED farm target is never hidden, even with an ignore mark left from before.
     const farmOn = !!(p.cityId && farmByCity[String(p.cityId)]?.enabled)
-    if (!farmOn && (ignoredKeys.has(ignoreKey) || ignoredKeys.has(pKey))) {
+    if (!farmOn && ignoredKeys.has(markKey(p))) {
       // Ignored (e.g. auto-ignored after the farm drained it): keep it out of the active list
       // AND mark its city seen, so the farm-target synthesis below can't re-add it — a drained
       // target belongs only in the Ignoradas tab, not here. (A paused-but-not-ignored target is
@@ -202,8 +200,7 @@ export function buildTargets({
     seenCityIds.add(String(cid))
     const real = scanByCity[String(cid)]
     if (real) {
-      const pKey = `${real.playerId}_${real.islandX}_${real.islandY}`
-      if (!f.enabled && (ignoredKeys.has(`${real.playerId}_${real.cityId}`) || ignoredKeys.has(pKey))) continue
+      if (!f.enabled && ignoredKeys.has(markKey(real))) continue
       enriched.push(enrichOne(real))
       continue
     }

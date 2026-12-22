@@ -1184,3 +1184,21 @@ def test_other_dispatch_failures_carry_no_fail_kind(monkeypatch):
     em._dispatch_item(object(), item, {"1": {"inDefense": 0}})   # no spies at home
     (m,) = h["missions"]
     assert m["state"] == "FAILED" and "failKind" not in m
+
+
+# ── The auto-ignore is about one city, not about the owner's whole island ────────
+
+def test_auto_ignore_marks_only_the_city_it_was_told_about(monkeypatch, tmp_path):
+    import json
+    import db_manager
+    from conftest import setup_db
+    setup_db(tmp_path)
+    scan = tmp_path / "world_scan.json"
+    scan.write_text(json.dumps({"players": [
+        {"playerId": "77", "cityId": cid, "islandX": 40, "islandY": 50} for cid in ("100", "101")]}))
+    monkeypatch.setattr(em, "WORLD_SCAN_JSON_PATH", str(scan))
+    monkeypatch.setattr(em, "_load_espionage_settings", lambda: {})
+    em._auto_mark_ignored("100", "PlayerOne", 40, 50, "drained")
+    em._auto_mark_ignored("101", "PlayerOne", 40, 50, "drained")
+    marks = db_manager.get_all_marks()
+    assert {k: m["ignoreCount"] for k, m in marks.items()} == {"77_100": 1, "77_101": 1}
