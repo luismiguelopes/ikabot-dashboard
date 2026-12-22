@@ -245,6 +245,28 @@ def test_the_reason_buy_gives_is_logged_and_nothing_is_counted(monkeypatch, tmp_
     assert _run.gold_reads == 1                      # only the budget read: no confirmation read
 
 
+def test_no_action_points_stops_at_the_first_refusal(monkeypatch, tmp_path):
+    """Every other offer would be refused for the same reason: do not ask the game again."""
+    resources = {"A": _city(300, 0)}
+    offers = [_offer("S%d" % i, "A", 50000, 8 + i) for i in range(4)]
+    why = "the game did not take the purchase: A cidade não tem mais pontos de acção disponíveis!"
+    calls, status = _run(monkeypatch, tmp_path, resources, offers, {"dryRun": False}, problem=why)
+    assert len(calls) == 1 and status["failedBuys"] == 1
+
+    refused = json.dumps([["provideFeedback", [
+        {"type": 11, "text": "A cidade não tem mais pontos de ação disponíveis!"}]]])
+    calls, _ = _run(monkeypatch, tmp_path, resources, offers, {"dryRun": False}, answer=refused)
+    assert len(calls) == 1
+
+
+def test_other_refusals_still_try_the_next_offer(monkeypatch, tmp_path):
+    resources = {"A": _city(300, 0)}
+    offers = [_offer("S%d" % i, "A", 50000, 8 + i) for i in range(3)]
+    calls, status = _run(monkeypatch, tmp_path, resources, offers, {"dryRun": False},
+                         problem="the offer is gone")
+    assert len(calls) == 3 and status["failedBuys"] == 3
+
+
 # ── P13.48: a preview never wipes the last real purchase ────────────────────────
 
 def test_preview_keeps_the_last_real_purchase(monkeypatch, tmp_path):

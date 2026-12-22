@@ -55,6 +55,21 @@ def test_loot_return_is_logged_with_the_target_city_id(monkeypatch, tmp_path):
     assert (rows["28208"]["wood"], rows["28208"]["wine"]) == (19775, 22455)
 
 
+def test_market_purchase_coming_home_is_not_loot(monkeypatch, tmp_path):
+    """Goods bought on the market return like a raid does (own fleet, cargo, another player's
+    city), only the mission class tells them apart. They are still listed as a movement."""
+    _env(monkeypatch, tmp_path)
+    with open(_FIXTURE, encoding="utf-8") as f:
+        raw = f.read()
+    assert raw.count('"missionIconClass": "plunder"') == 2
+    bought = _Session()
+    bought.post = lambda *a, **k: raw.replace('"missionIconClass": "plunder"',
+                                              '"missionIconClass": "trade"')
+    mv = ec._collect_movements(bought, "30817")
+    assert [m["missionClass"] for m in mv] == ["transport", "trade", "blockade", "trade"]
+    assert db_manager.get_loot_log() == []
+
+
 def test_empty_pillage_return_is_recorded_but_blockade_return_is_not(monkeypatch, tmp_path):
     """The blockade fleet of the Alvo 3 raid also comes home with no cargo — that must not
     count as "the raid on Alvo 3 came back empty". Only the empty PILLAGE (Alvo 9) does."""

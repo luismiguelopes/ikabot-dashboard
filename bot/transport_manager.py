@@ -15,6 +15,7 @@ import math
 import os
 import random
 import time
+import unicodedata
 
 from empire_utils import LOGS_DIR, lm, lm_int, logger
 import settings_registry
@@ -871,6 +872,13 @@ def _post_feedback(resp):
     return None, ""
 
 
+def _no_action_points(reason):
+    """Is this refusal about the buying city having no action points left? Then every other
+    offer would be refused too. Accents dropped: the game writes "acção" or "ação"."""
+    text = unicodedata.normalize("NFKD", str(reason or "")).encode("ascii", "ignore").decode().lower()
+    return any(m in text for m in ("pontos de accao", "pontos de acao", "action point"))
+
+
 def _purchase_went_through(recorder, get_gold, gold_before, cost):
     """Did the purchase just attempted actually happen? (ok, why, gold_now)
     The game's feedback decides when there is one (10 = done, 11 = refused, with its text).
@@ -1031,6 +1039,9 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
                     logger.warning(lm("wine_buy_unconfirmed", amount=int(amt), price=int(price),
                                       seller=offer["jugadorAComprar"],
                                       seller_city=offer["ciudadDestino"], reason=problem))
+                    if _no_action_points(problem):
+                        logger.info(lm("wine_buy_no_action_points", city=city["name"]))
+                        break
                     continue
                 # No problem only means no refusal was read: count the purchase only when the
                 # game's feedback or the gold confirms it.
@@ -1041,6 +1052,9 @@ def process_wine_buyer(session, in_active_hours=True, force_preview=False):
                     logger.warning(lm("wine_buy_unconfirmed", amount=int(amt), price=int(price),
                                       seller=offer["jugadorAComprar"],
                                       seller_city=offer["ciudadDestino"], reason=why))
+                    if _no_action_points(why):
+                        logger.info(lm("wine_buy_no_action_points", city=city["name"]))
+                        break
                     continue
                 ships -= ships_to_use
                 logger.info(lm("wine_buy_bought", amount=int(amt), price=int(price), seller=offer["jugadorAComprar"],
