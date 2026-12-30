@@ -2,7 +2,11 @@
 close (which SIGTERMed PID 1 and left the container idle until autoheal, ~36 min); the
 supervisor waits a while, longer on repeats, then ends PID 1 so Docker restarts it."""
 import os
+import pty
+import select
+import signal
 import sys
+import time
 
 import pytest
 
@@ -153,3 +157,63 @@ def test_supervisor_still_respawns_other_deaths(monkeypatch):
     finally:
         bl._shutting_down.clear()
     assert calls == ["spawn"]
+
+
+_WORKER_PROMPT = """
+import getpass, os, sys
+sys.path[:0] = {paths!r}
+from empire_utils import detach_from_terminal
+os.close(os.open("/dev/tty", os.O_RDWR))      # the test is void without a controlling tty
+print("HAS_TTY", flush=True)
+if {detach}:
+    detach_from_terminal()
+try:
+    getpass.getpass("[Enter]")
+except EOFError:
+    print("EOF", flush=True)
+"""
+
+
+def _run_on_a_tty(detach, timeout):
+    """Run the prompt in a forked child that has a controlling terminal, like the worker."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    code = _WORKER_PROMPT.format(paths=[os.path.join(root, "bot"), root], detach=detach)
+    env = dict(os.environ, IKABOT_NO_FILE_LOG="1")
+    # pty.fork() makes its child a session leader; the worker is not one, hence the extra process.
+    outer = "import subprocess, sys; subprocess.run([sys.executable, '-c', sys.argv[1]])"
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execve(sys.executable, [sys.executable, "-c", outer, code], env)
+    out = b""
+    deadline = time.time() + timeout
+    try:
+        while time.time() < deadline and b"EOF" not in out:
+            if select.select([fd], [], [], 0.2)[0]:
+                try:
+                    chunk = os.read(fd, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                out += chunk
+    finally:
+        os.close(fd)                          # hangs up the terminal
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        os.waitpid(pid, 0)
+    return out.decode(errors="replace")
+
+
+def test_worker_prompt_gets_eof_instead_of_waiting_on_the_terminal():
+    # Stock prints "press [Enter]" through getpass(), which reads /dev/tty, before closing.
+    out = _run_on_a_tty(detach=True, timeout=30)
+    assert "HAS_TTY" in out, out
+    assert "EOF" in out, out
+
+
+def test_the_prompt_does_block_without_detaching():
+    out = _run_on_a_tty(detach=False, timeout=5)
+    assert "HAS_TTY" in out and "[Enter]" in out, out
+    assert "EOF" not in out
