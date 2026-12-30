@@ -8,6 +8,7 @@ import logging.handlers
 import os
 import random
 import re
+import sys
 import time
 
 LOGS_DIR = "/tmp/ikalogs/"
@@ -2446,3 +2447,28 @@ def active_elapsed(since_ts, now=None):
         if hi > lo:
             down += hi - lo
     return (now - since_ts) - down
+
+
+def detach_from_terminal():
+    """The worker is fully autonomous and must NEVER read the interactive terminal.
+
+    bot_launcher spawns us sharing PID 1's tty, so any stock path that calls enter()/input()
+    from inside the worker (notably session.__printSessionRotated() when the game rotates our
+    session) would block on the SAME tty the operator's `docker attach` menu uses.
+
+    /dev/null as stdin covers input(). It does not cover the stock enter(): that is
+    getpass(), which opens /dev/tty directly and ignores stdin, so an expired session waited
+    for an [Enter] nobody pressed and never reached the close that lets the supervisor
+    restart us. A session of our own has no controlling terminal: opening /dev/tty fails and
+    getpass() falls back to stdin, which is EOF. Only this process is affected; PID 1's menu
+    keeps the terminal, and stdout/stderr stay on it so logs show under `docker attach`."""
+    try:
+        os.setsid()
+    except OSError:
+        pass    # already a session leader
+    try:
+        devnull = open(os.devnull, "r")
+        os.dup2(devnull.fileno(), 0)
+        sys.stdin = devnull
+    except Exception:
+        pass
