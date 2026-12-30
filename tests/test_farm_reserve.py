@@ -115,3 +115,85 @@ def test_queue_of_overdue_targets_does_not_reserve_the_whole_fleet(monkeypatch, 
     _setup(monkeypatch, tmp_path, busy,
            queue=[{"missionType": "army", "transporters": 50, "dispatchAfter": now}])
     assert fm.farm_ship_reserve(now) == 50
+
+
+# ── Raids starved of ships by the wine buyer (27/12) ─────────────────────────
+
+def _fleet(monkeypatch, tmp_path, targets, movements=(), total=323, capacity=620):
+    _setup(monkeypatch, tmp_path, targets)
+    (tmp_path / "statusSummary.json").write_text(
+        json.dumps({"ships": {"available": 145, "total": total}, "shipCapacity": capacity}))
+    (tmp_path / "movements.json").write_text(json.dumps(list(movements)))
+    monkeypatch.setattr(fm, "LOGS_DIR", str(tmp_path))
+    monkeypatch.setattr(fm, "MOVEMENTS_PATH", str(tmp_path / "movements.json"))
+    monkeypatch.setattr(fm, "per_raid_loot_cap", lambda now=None: 300_000)
+    monkeypatch.setattr(fm, "_returned_since_scout", lambda t: 0)
+
+
+def _held(now, **over):
+    return dict({"enabled": True, "state": "IDLE", "next_action": "attack", "next_run_at": now - 10,
+                 "last_transporters": 2, "last_loot": 900_000, "target_city_id": "1",
+                 "target_city_name": "target A", "target_player": "PlayerOne"}, **over)
+
+
+def test_reserve_covers_what_the_raid_needs_to_leave(monkeypatch, tmp_path):
+    now = int(time.time())
+    _fleet(monkeypatch, tmp_path, [_held(now)])
+    assert fm.farm_ship_reserve(now) == 162          # half of 323, not the 2 of the last raid
+    assert fm.apply_ship_reserve(145, "wine-buy", now) == 0
+
+
+def test_a_held_raid_keeps_its_ships_until_the_fleet_is_back(monkeypatch, tmp_path):
+    now = int(time.time())
+    later = now + 3 * 3600                           # far beyond the reserve horizon
+    _fleet(monkeypatch, tmp_path, [_held(now, next_run_at=later)])
+    assert fm.farm_ship_reserve(now) == 162
+    # a held raid asks only for what lets it leave, not for the last raid's whole convoy
+    _fleet(monkeypatch, tmp_path, [_held(now, next_run_at=later, last_transporters=300)])
+    assert fm.farm_ship_reserve(now) == 162
+    # waiting for a scout, hours away: nothing is ready to leave
+    _fleet(monkeypatch, tmp_path, [_held(now, next_run_at=later, next_action="spy")])
+    assert fm.farm_ship_reserve(now) == 0
+
+
+def test_small_warehouse_reserves_little(monkeypatch, tmp_path):
+    now = int(time.time())
+    _fleet(monkeypatch, tmp_path, [_held(now, last_loot=62_000)])
+    assert fm.farm_ship_reserve(now) == 50           # 100 ships wanted, half may leave
+
+
+def test_reserve_falls_back_when_fleet_or_capacity_is_unknown(monkeypatch, tmp_path):
+    now = int(time.time())
+    _fleet(monkeypatch, tmp_path, [_held(now)], total=0)
+    assert fm.farm_ship_reserve(now) == 2
+    _fleet(monkeypatch, tmp_path, [_held(now)], capacity=0)
+    assert fm.farm_ship_reserve(now) == 2
+
+
+def _own(direction, secs, now, cls="trade", own=True):
+    return {"isOwn": own, "direction": direction, "arrivalTime": now + secs, "missionClass": cls,
+            "origin": "Homeport (PlayerTwo)", "destination": "Dryport (PlayerThree)",
+            "originCityId": "50", "targetCityId": "60"}
+
+
+def test_retry_waits_for_any_own_fleet_coming_home(monkeypatch, tmp_path):
+    now = int(time.time())
+    _fleet(monkeypatch, tmp_path, [], [_own("->", 60, now), _own("<-", 5, now, own=False),
+                                       _own("<-", 10_000, now), _own("<-", 7_000, now)])
+    assert now + 7_030 <= fm._ships_back_eta(_held(now), now) <= now + 7_090
+
+
+def test_own_raid_on_the_target_still_comes_first(monkeypatch, tmp_path):
+    now = int(time.time())
+    raid = dict(_own("<-", 9_000, now, cls="plunder"), targetCityId="1",
+                destination="target A (PlayerOne)")
+    _fleet(monkeypatch, tmp_path, [], [_own("<-", 7_000, now), raid])
+    assert now + 9_030 <= fm._ships_back_eta(_held(now), now) <= now + 9_090
+
+
+def test_retry_with_no_known_return_uses_the_wide_window(monkeypatch, tmp_path):
+    now = int(time.time())
+    _fleet(monkeypatch, tmp_path, [], [_own("->", 60, now)])
+    low, high = fm._SHIPS_UNKNOWN_BACKOFF_RANGE
+    for _ in range(50):
+        assert now + low <= fm._ships_back_eta(_held(now), now) <= now + high
