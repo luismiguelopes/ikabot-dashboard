@@ -157,6 +157,25 @@ def _trade_fleet_size():
         return None
 
 
+def _min_raid_ships(transporters):
+    """Fewest free trade ships a wave that wants `transporters` may leave with (P13.8); 0 when
+    the fleet size is unknown. A share of what the wave can actually use: a warehouse bigger
+    than the whole fleet "asks" for more ships than exist, and must still go."""
+    fleet_size = _trade_fleet_size()
+    if not fleet_size:
+        return 0
+    return math.ceil(min(transporters, fleet_size) * _min_ship_fraction())
+
+
+def _saved_ship_capacity():
+    """Cargo per trade ship from the last empire read (statusSummary.json), or 0."""
+    try:
+        with open(os.path.join(LOGS_DIR, "statusSummary.json")) as f:
+            return max(0, int(json.load(f).get("shipCapacity", 0) or 0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0
+
+
 def _fleet_demote_after():
     try:
         return max(0, int(_load_farm_settings().get("fleetDemoteAfterSweeps",
@@ -833,11 +852,38 @@ def _pending_plunder_transporters(now, horizon_secs):
     return total
 
 
+def _launch_need(t):
+    """Fewest trade ships the next raid on `t` can leave with, from its loot estimate; 0 if unknown."""
+    if int(t.get("last_loot", 0) or 0) <= 0:
+        return 0
+    cap = _saved_ship_capacity()
+    if cap <= 0:
+        return 0
+    loot = min(_estimated_warehouse(t), per_raid_loot_cap() or float("inf"))
+    return _min_raid_ships(math.ceil(loot / cap)) if loot > 0 else 0
+
+
+def _ships_to_reserve(t, now, horizon):
+    """Trade ships logistics must leave for the next raid on `t` (0 = nothing imminent).
+
+    `last_transporters` alone is not enough: it is what the LAST raid took (1 or 2 ships on a
+    drained warehouse), so a raid needing 162 had 2 reserved and the wine buyer took every ship
+    that came home. A raid that is ready but held (next_action "attack") keeps the ships it needs
+    to leave even when its retry is hours away: that retry IS the fleet's return, and a purchase
+    made meanwhile would be out for hours again."""
+    if t.get("state", "IDLE") == "ATTACKING":
+        return 0                            # its ships are already gone
+    if int(t.get("next_run_at", 0) or 0) <= now + horizon:
+        return max(_MIN_RESERVE_PER_TARGET, int(t.get("last_transporters", 0) or 0),
+                   _launch_need(t))
+    return _launch_need(t) if t.get("next_action") == "attack" else 0
+
+
 def farm_ship_reserve(now=None):
     """How many trade ships internal logistics must leave free for the farm right now.
 
     Counts queued army plunders plus enabled farm targets whose next raid is due within
-    the reserve horizon. Targets currently out on a raid (ATTACKING) aren't counted — their
+    the reserve horizon or is ready and waiting for ships (see _ships_to_reserve). Targets currently out on a raid (ATTACKING) aren't counted — their
     ships are already gone. Returns 0 when the reserve is disabled or nothing is imminent.
     Over-reserving is safe (logistics falls back to freighters); under-reserving starves
     the farm, so when a target's transporter count is unknown we still reserve a floor."""
@@ -855,10 +901,7 @@ def farm_ship_reserve(now=None):
     # trade ship. Reserve for the free slots only — the largest needs, so the bound holds
     # whichever target the farm picks.
     slots = _attack_slots_free(targets)
-    needs = sorted((max(_MIN_RESERVE_PER_TARGET, int(t.get("last_transporters", 0) or 0))
-                    for t in targets
-                    if t.get("state", "IDLE") != "ATTACKING"   # those ships are already committed
-                    and int(t.get("next_run_at", 0) or 0) <= now + horizon), reverse=True)
+    needs = sorted((_ships_to_reserve(t, now, horizon) for t in targets), reverse=True)
     return reserve + sum(needs[:slots])
 
 
@@ -1172,8 +1215,10 @@ def _soonest_own_return(now):
 
 def _ships_back_eta(target, now, session=None, first_city_id=None):
     """When to retry an attack that's blocked on ships: the real return arrival from the
-    movements API (so we wake exactly when the fleet lands), or a short fallback if no
-    return is visible yet. Refreshes movements first (rate-limited across targets) so the
+    movements API (so we wake exactly when the fleet lands). This target's own raid first; else
+    any own fleet coming home, since a transport or a market purchase holds the same trade ships.
+    With none known, a wide random window: each retry costs live reads and the free count can
+    only change by chance (retrying every 5-15 min went on for 7 hours on 27/12). Refreshes movements first (rate-limited across targets) so the
     just-launched raid's return is actually in the data."""
     if session and first_city_id and now - getattr(_ships_back_eta, "_last_refresh", 0) > 90:
         _ships_back_eta._last_refresh = now
@@ -1183,9 +1228,11 @@ def _ships_back_eta(target, now, session=None, first_city_id=None):
         except Exception:
             pass
     eta = _real_return_eta(target)
-    if eta and eta > now:
+    if not eta or eta <= now:
+        eta = _soonest_own_return(now)
+    if eta:
         return eta + random.randint(30, 90)   # small buffer after the fleet docks
-    return now + random.randint(5, 15) * 60
+    return now + random.randint(*_SHIPS_UNKNOWN_BACKOFF_RANGE)
 
 
 def _spy_is_stuck(t, now):
@@ -1552,11 +1599,7 @@ def process_farm_targets(session, in_active_hours=True):
             wave_loot = raid_cap
             logger.info(lm("farm_loot_capped", city=name, loot=lm_int(loot), cap=lm_int(raid_cap)))
         transporters = max(1, math.ceil(wave_loot / ship_cap))
-        # The floor is a share of what the wave can actually use: a warehouse bigger than the
-        # whole fleet "asks" for more ships than exist, and must still go with all of them.
-        fleet_size = _trade_fleet_size()
-        min_transporters = (math.ceil(min(transporters, fleet_size) * _min_ship_fraction())
-                            if fleet_size else 0)
+        min_transporters = _min_raid_ships(transporters)
         if min_transporters and _free_ships_once() < min_transporters:
             logger.info(lm("farm_raid_held_ships",
                            city=name, needed=lm_int(transporters), free=lm_int(_free_ships_once()),
